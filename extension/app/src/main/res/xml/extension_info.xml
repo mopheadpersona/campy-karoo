@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ExtensionInfo
+    displayName="@string/extension_name"
+    icon="@drawable/ic_app"
+    id="campy">
+    <!-- The gear as a picture: number, bars, what the trainer does (GearField). -->
+    <DataType typeId="gearbar" displayName="@string/f_gearbar" description="@string/f_gearbar_d" graphical="true" icon="@drawable/ic_campy" />
+    <!-- Number fields, drawn by the Karoo like its own (Fields.kt). -->
+    <DataType typeId="gear" displayName="@string/f_gear" description="@string/f_gear_d" graphical="false" icon="@drawable/ic_campy" />
+    <DataType typeId="target" displayName="@string/f_target" description="@string/f_target_d" graphical="false" icon="@drawable/ic_campy" />
+    <DataType typeId="stepleft" displayName="@string/f_stepleft" description="@string/f_stepleft_d" graphical="false" icon="@drawable/ic_campy" />
+    <DataType typeId="workleft" displayName="@string/f_workleft" description="@string/f_workleft_d" graphical="false" icon="@drawable/ic_campy" />
+    <DataType typeId="vspeed" displayName="@string/f_vspeed" description="@string/f_vspeed_d" graphical="false" icon="@drawable/ic_campy" />
+    <!-- For buttons the Karoo lets you set up itself (Configure Controls): the same actions as the
+         Smart Buttons get (Action in Buttons.kt), where the Karoo has no own. -->
+    <BonusAction actionId="zoom_in" displayName="@string/a_zoom_in" />
+    <BonusAction actionId="zoom_out" displayName="@string/a_zoom_out" />
+    <BonusAction actionId="rain_lock" displayName="@string/a_rain_lock" />
+    <BonusAction actionId="battery_save" displayName="@string/a_battery_save" />
+    <BonusAction actionId="gear_up" displayName="@string/a_gear_up" />
+    <BonusAction actionId="gear_down" displayName="@string/a_gear_down" />
+</ExtensionInfo>

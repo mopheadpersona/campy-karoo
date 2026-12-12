@@ -1,0 +1,10 @@
+# Build output and local settings
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.idsig
+*.jks
+mac/logs/
+.DS_Store

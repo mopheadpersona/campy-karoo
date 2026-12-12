@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Campy Karoo</string>
+    <string name="extension_name">Campy Karoo</string>
+
+    <string name="f_gearbar">Virtual gear, big</string>
+    <string name="f_gearbar_d">The virtual gear with a bar for each gear, and ERG or FREE, in Indoor profiles</string>
+    <string name="f_gear">Virtual gear</string>
+    <string name="f_gear_d">The virtual gear, 1 is the easiest, in Indoor profiles</string>
+    <string name="f_target">ERG target</string>
+    <string name="f_target_d">Watts the trainer holds in the workout\'s ERG blocks; empty in free blocks</string>
+    <string name="f_stepleft">Block time left</string>
+    <string name="f_stepleft_d">Time left in the workout block</string>
+    <string name="f_workleft">Workout time left</string>
+    <string name="f_workleft_d">Time to the end of the whole workout; empty on a free ride</string>
+    <string name="f_vspeed">Virtual speed</string>
+    <string name="f_vspeed_d">Speed in the virtual gear, km/h, in free blocks</string>
+
+    <string name="a_zoom_in">Zoom map in</string>
+    <string name="a_zoom_out">Zoom map out</string>
+    <string name="a_rain_lock">Rain Lock on/off</string>
+    <string name="a_battery_save">Battery Save on/off</string>
+    <string name="a_gear_up">Virtual gear: harder</string>
+    <string name="a_gear_down">Virtual gear: easier</string>
+</resources>

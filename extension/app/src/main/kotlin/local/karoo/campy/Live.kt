@@ -1,0 +1,154 @@
+package local.karoo.campy
+
+import android.content.Context
+import timber.log.Timber
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+const val TAG = "Campy"
+
+/**
+ * What the add-on is doing right now, for its screen and its data fields. The service and the
+ * screen run in the same process, so a plain object will do.
+ */
+object Live {
+    /** Pretend the Indoor profile is on (the screen's desk-test switch). Never saved. */
+    @Volatile var deskTest = false
+
+    @Volatile var profile = "none yet"
+    @Volatile var indoor = false
+    @Volatile var ride = "Idle"
+    @Volatile var active = false
+
+    @Volatile var trainer = "off"
+    @Volatile var levers = "off"
+    @Volatile var lastLevers = ""
+
+    @Volatile var gear = 0
+    @Volatile var gearCount = 0
+    @Volatile var ratio = 0.0
+    @Volatile var mode = "off"                  // "ERG 210 W", "FREE", "off"
+    @Volatile var targetW: Int? = null
+    @Volatile var stepLeft: Double? = null
+    /** Seconds to the end of the whole workout, or null without one. */
+    @Volatile var workoutLeft: Double? = null
+    /** Why the gears don't work just now ("NO TRAINER", "NO LEVERS"), or empty. */
+    @Volatile var problem = ""
+    @Volatile var workout = "free ride"
+    @Volatile var next = ""
+
+    @Volatile var powerW: Int? = null
+    @Volatile var cadence: Double? = null
+    @Volatile var trainerKmh: Double? = null
+    @Volatile var virtualKmh: Double? = null
+    @Volatile var sim = ""
+    /** Trainer's power against what the model expects in free ride, and the trainer weight that would match. */
+    @Volatile var check = ""
+
+    // Smart Buttons
+    @Volatile var buttons = "not started"
+    /** What still has to be allowed over adb for the Smart Buttons, as commands; empty when done. */
+    @Volatile var buttonsNeed = ""
+    @Volatile var lastButton = ""
+    @Volatile var buttonSwitch = ""
+
+    /** Things the service can be asked to do from the screen. */
+    @Volatile var actions: Actions? = null
+
+    interface Actions {
+        fun shift(by: Int)
+        fun settingsChanged()
+    }
+
+    private val lines = ArrayDeque<String>()
+    private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    fun say(s: String) {
+        Timber.i("%s: %s", TAG, s)
+        synchronized(lines) {
+            lines.addFirst("${time.format(Date())}  $s")
+            while (lines.size > 40) lines.removeLast()
+        }
+    }
+
+    fun recent(): List<String> = synchronized(lines) { lines.toList() }
+}
+
+/** The add-on's settings. Most are set on its screen; the device names also over adb (README). */
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("campy", Context.MODE_PRIVATE)
+
+    /** Read the Smart Button presses from the Karoo's log and act on them. */
+    var smartButtons: Boolean
+        get() = p.getBoolean("smartButtons", true)
+        set(v) = p.edit().putBoolean("smartButtons", v).apply()
+
+    fun action(slot: Slots.Slot): Action = Action.of(p.getString(slot.key, null)) ?: slot.default
+    fun setAction(slot: Slots.Slot, a: Action) = p.edit().putString(slot.key, a.id).apply()
+
+    /**
+     * Virtual gears in Indoor profiles (the trainer and the levers). Off until switched on: most
+     * riders come for the Smart Buttons, and nobody's trainer should be taken over unasked.
+     */
+    var enabled: Boolean
+        get() = p.getBoolean("enabled", false)
+        set(v) = p.edit().putBoolean("enabled", v).apply()
+
+    /** Use the groupset's levers for the virtual gears. */
+    var useLevers: Boolean
+        get() = p.getBoolean("useLevers", true)
+        set(v) = p.edit().putBoolean("useLevers", v).apply()
+
+    /** Part of the groupset's Bluetooth name; empty = never connect to it (found on the desk test). */
+    var leversName: String
+        get() = p.getString("leversName", "") ?: ""
+        set(v) = p.edit().putString("leversName", v).apply()
+
+    /** Part of the trainer's Bluetooth name; empty = the first FTMS trainer found. */
+    var trainerName: String
+        get() = p.getString("trainerName", "") ?: ""
+        set(v) = p.edit().putString("trainerName", v).apply()
+
+    /** Only Indoor profiles whose name contains this; empty = every Indoor profile. */
+    var profileHas: String
+        get() = p.getString("profileHas", "") ?: ""
+        set(v) = p.edit().putString("profileHas", v).apply()
+
+    var chainring: Int
+        get() = p.getInt("chainring", 48)
+        set(v) = p.edit().putInt("chainring", v).apply()
+
+    /** Teeth of the cog on the trainer (the Zwift Cog). */
+    var cog: Int
+        get() = p.getInt("cog", 14)
+        set(v) = p.edit().putInt("cog", v).apply()
+
+    /** Rider's weight in kg; 0 = the Karoo's own rider profile. */
+    var riderKg: Float
+        get() = p.getFloat("riderKg", 0f)
+        set(v) = p.edit().putFloat("riderKg", v).apply()
+
+    var bikeKg: Float
+        get() = p.getFloat("bikeKg", 8f)
+        set(v) = p.edit().putFloat("bikeKg", v).apply()
+
+    /** The weight the trainer's own simulation assumes; 75 kg until the desk test measures it. */
+    var trainerKg: Float
+        get() = p.getFloat("trainerKg", 75f)
+        set(v) = p.edit().putFloat("trainerKg", v).apply()
+
+    /** How much harder each virtual gear is than the one below, in percent ([Gears.STEPS]). */
+    var gearStep: Int
+        get() = p.getInt("gearStep", 20)
+        set(v) = p.edit().putInt("gearStep", v).apply()
+
+    /** How many virtual gears a lever button moves, plus is harder. */
+    fun lever(slot: Levers.Slot): Int = p.getInt(slot.key, slot.default)
+    fun setLever(slot: Levers.Slot, by: Int) = p.edit().putInt(slot.key, by).apply()
+
+    /** The workout chosen: "" = free ride only, "asset:x.zwo" or a file name in the workouts folder. */
+    var workout: String
+        get() = p.getString("workout", "") ?: ""
+        set(v) = p.edit().putString("workout", v).apply()
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>local.karoo.bleprobe</string>
+    <key>CFBundleName</key>
+    <string>BLE Probe</string>
+    <key>CFBundleExecutable</key>
+    <string>BLEProbe</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Looks at the bike's Bluetooth devices (the trainer and the groupset) for the Campy Karoo desk test.</string>
+</dict>
+</plist>
