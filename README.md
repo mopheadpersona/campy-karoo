@@ -1,5 +1,7 @@
 # Campy Karoo
 
+[![Downloads](https://img.shields.io/github/downloads/mopheadpersona/campy-karoo/campy-karoo.apk?label=downloads&displayAssetName=false&color=2a7de1)](https://github.com/mopheadpersona/campy-karoo/releases)
+
 **Campagnolo's Smart Buttons, working on a Hammerhead Karoo.** Change pages, zoom the map, lock
 the touch screen in the rain or save battery from the levers, with gloves on, without letting go
 of the bars.
