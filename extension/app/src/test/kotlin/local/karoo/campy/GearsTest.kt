@@ -10,22 +10,22 @@ class GearsTest {
     fun stepsAndRange() {
         for (step in Gears.STEPS) {
             val g = Gears(step)
-            assertEquals(0.4, g.factorOf(1), 1e-9)
-            assertTrue("step $step: top gear ${g.factorOf(g.count)}", g.factorOf(g.count) >= 2.6)
-            assertTrue("step $step: one gear too many", g.factorOf(g.count - 1) < 2.6)
+            assertEquals(0.6, g.factorOf(1), 1e-9)
+            assertTrue("step $step: top gear ${g.factorOf(g.count)}", g.factorOf(g.count) >= 2.06)
+            assertTrue("step $step: one gear too many", g.factorOf(g.count - 1) < 2.06)
             for (n in 2..g.count) assertEquals(1 + step / 100.0, g.factorOf(n) / g.factorOf(n - 1), 1e-9)
         }
-        assertEquals(12, Gears(20).count)
-        assertEquals(18, Gears(12).count)
-        assertEquals(15, Gears(15).count)
-        assertEquals(10, Gears(25).count)
+        assertEquals(12, Gears().count)
+        assertEquals(14, Gears(10).count)
+        assertEquals(12, Gears(12).count)
+        assertEquals(10, Gears(15).count)
+        assertEquals(8, Gears(20).count)
     }
 
-    /** The 3rd of 12: about Zwift's 8th or 9th (ratio 1.68 to 1.86 there). */
+    /** It starts in the lightest gear, about Zwift's 8th or 9th. */
     @Test
     fun startsInALightGear() {
-        val g = Gears(20)
-        assertEquals(3, g.number)
+        assertEquals(1, Gears().number)
         for (step in Gears.STEPS) {
             val ratio = Gears(step).factor * 48 / 14
             assertTrue("step $step starts at ratio $ratio", ratio in 1.7..2.2)
@@ -34,7 +34,7 @@ class GearsTest {
 
     @Test
     fun shiftingStopsAtTheEnds() {
-        val g = Gears(20, start = 11)
+        val g = Gears(12, start = 11)
         assertTrue(g.shift(1))
         assertFalse(g.shift(1))
         assertEquals(12, g.number)
@@ -44,9 +44,9 @@ class GearsTest {
 
     @Test
     fun aNewStepKeepsAboutTheSameGear() {
-        val old = Gears(12, start = 10)                  // 0.4 * 1.12^9 = 1.11
+        val old = Gears(12, start = 7)                   // 0.6 * 1.12^6 = 1.18
         val fresh = Gears(20)
-        assertEquals(1.11, fresh.factorOf(fresh.nearest(old.factor)), 0.12)
+        assertEquals(1.18, fresh.factorOf(fresh.nearest(old.factor)), 0.12)
     }
 
     private val rider = Physics.Rider(massKg = 83.0)
@@ -80,16 +80,27 @@ class GearsTest {
         assertEquals(Physics.roadPower(rider, k * v, 0.0), Physics.trainerPower(sim, v, 75.0), 3.0)
     }
 
-    /** A sprint: about 800 W at 110 rpm on a 48 x 14 with a 2.1 m wheel lands a few clicks above the start. */
+    /** A sprint of about 700 W at 100 rpm is well inside the table, with harder gears left. */
     @Test
-    fun sprintNumbersLookLikeTheRoad() {
-        val vT = 110 / 60.0 * 48 / 14 * 2.1              // about 13.2 m/s on the trainer
-        val g = Gears(20)
+    fun sprintFitsInTheTable() {
+        val vT = 100 / 60.0 * 48 / 14 * 2.1              // 12 m/s on the trainer
+        val g = Gears()
         val watts = (1..g.count).map { n -> Physics.roadPower(rider, vT * g.factorOf(n), 0.0) }
-        val gear = watts.indexOfFirst { it > 800 } + 1
-        assertTrue("an 800 W sprint at 110 rpm lands in gear $gear", gear in g.number + 1..g.number + 4)
-        // and each click there is a clear change: more than half again the power at the same cadence
-        assertTrue(watts[gear] / watts[gear - 1] > 1.5)
+        val gear = watts.indexOfFirst { it > 700 } + 1
+        assertTrue("a 700 W sprint at 100 rpm lands in gear $gear", gear in 6..9)
+    }
+
+    /**
+     * Cruising at 90 rpm: a click is felt but doesn't jump (1.4 times the watts was right, 1.6 too
+     * much), and the lightest gear is about the KICKR's own least, so no two light gears feel the same.
+     */
+    @Test
+    fun clicksAreEvenWhereTheRiderCruises() {
+        val vT = 90 / 60.0 * 48 / 14 * 2.1
+        val g = Gears()
+        val watts = (1..g.count).map { n -> Physics.roadPower(rider, vT * g.factorOf(n), 0.0) }
+        assertTrue("lightest gear ${watts.first()} W", watts.first() in 60.0..90.0)
+        for ((a, b) in watts.zipWithNext()) assertTrue("$a -> $b W", b / a in 1.25..1.45)
     }
 
     /** The grade the trainer is told scales with the weight it assumes. */

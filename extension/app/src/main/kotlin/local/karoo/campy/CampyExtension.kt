@@ -1,17 +1,26 @@
 package local.karoo.campy
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.os.SystemClock
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.KarooExtension
+import io.hammerhead.karooext.models.ActiveRidePage
 import io.hammerhead.karooext.models.ActiveRideProfile
+import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.InRideAlert
+import io.hammerhead.karooext.models.OnStreamState
 import io.hammerhead.karooext.models.PlayBeepPattern
 import io.hammerhead.karooext.models.ReleaseBluetooth
 import io.hammerhead.karooext.models.RequestBluetooth
 import io.hammerhead.karooext.models.RideState
+import io.hammerhead.karooext.models.SavedDevices
+import io.hammerhead.karooext.models.StreamState
 import io.hammerhead.karooext.models.UserProfile
 import timber.log.Timber
 import java.io.File
@@ -36,6 +45,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     private lateinit var prefs: Prefs
     private lateinit var trainer: TrainerLink
     private lateinit var levers: LeversLink
+    private lateinit var watch: LeversWatch
     private lateinit var buttons: SmartButtons
     private var gears = Gears()
     private var ticks = 0
@@ -43,7 +53,49 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     private var profileIndoor = false
     private var profileName = ""
     private var recording = false
+    /** A ride is on: recording or paused. */
+    private var rideOn = false
+    private var recordingSince = -SCREEN_UP_MS
     private var bluetoothAsked = false
+    private val screenStreams = mutableListOf<String>()
+    private var gearStream: StreamState = StreamState.Idle
+    private var paired: Boolean? = null
+    private var goingOff = false
+
+    /**
+     * The Karoo is being switched off: say goodbye to the levers first. Android switches its
+     * Bluetooth off in order then too (BluetoothManagerService in the Karoo 3's system), but
+     * whether the derailleur falls asleep shouldn't rest on that.
+     */
+    private val shutdown = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val wait = goAsync()                             // Android goes on switching off after finish()
+            handler.post {
+                goingOff = true
+                Live.say("The Karoo goes off: letting go of levers and trainer")
+                levers.stop()
+                watch.stop()
+                trainer.stop()
+                // Also when Android was faster and has cut both already: on the air they end later.
+                handler.postDelayed({ wait.finish() }, if (Live.active) GOODBYE_MS else 0)
+            }
+        }
+    }
+
+    /**
+     * With a dark screen and no ride the Karoo may doze off, and then our clock stands still. While
+     * the levers are held it has to run, or nobody would let go of them after [LeverHold.IDLE_MS].
+     */
+    private val awake by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "campy:levers").apply { setReferenceCounted(false) }
+    }
+
+    private fun stayAwake(on: Boolean) {
+        if (!on) { if (awake.isHeld) awake.release() }
+        else if (!awake.isHeld || ticks % 40 == 0) awake.acquire(AWAKE_MS)   // ends by itself, should we ever hang
+    }
+
     private var riderKg = 75.0
     private var ftp = 200
 
@@ -55,6 +107,8 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     private var warned = -1
 
     private var trainerSeenAt = 0L
+    private val hold = LeverHold()
+    private var resting = false
     private var data = Ftms.BikeData(null, null, null)
     private var lastSimAt = 0L
     private var lastSim: Physics.Sim? = null
@@ -70,8 +124,17 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         gears = Gears(prefs.gearStep)
         rideLog = RideLog(File(getExternalFilesDir(null), "log"))
         trainer = TrainerLink(this, handler) { prefs.trainerName }
-        levers = LeversLink(this, handler) { prefs.leversName }
-        trainer.onData = { d -> data = d; Live.powerW = d.powerW; Live.cadence = d.cadenceRpm; Live.trainerKmh = d.speedKmh }
+        levers = LeversLink(this, handler, { prefs.leversName })
+        watch = LeversWatch(this, handler) { prefs.leversName }
+        watch.onSeen = {
+            hold.stirred(SystemClock.elapsedRealtime())
+            Live.say("The bike was moved: taking the levers back")
+        }
+        trainer.onBack = { goneMs -> hold.trainerBack(goneMs) }
+        trainer.onData = { d ->
+            data = d; Live.powerW = d.powerW; Live.cadence = d.cadenceRpm; Live.trainerKmh = d.speedKmh
+            if (LeverHold.riding(d)) hold.used(SystemClock.elapsedRealtime())
+        }
         levers.onPress = { b -> onLever(b) }
         levers.onGroupset = { name ->
             val keep = Levers.remember(prefs.leversName, name)
@@ -81,6 +144,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
 
         karoo = KarooSystemService(this)
         buttons = SmartButtons(this, handler, prefs, { e -> karoo.dispatch(e) }, { by -> shift(by) })
+        handler.post { buttons.watchToggles() }
         karoo.connect { connected -> handler.post { Live.say("Karoo connected=$connected"); evaluate() } }
         karoo.addConsumer<ActiveRideProfile> { e ->
             handler.post {
@@ -96,11 +160,21 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         }
         karoo.addConsumer<RideState> { s ->
             handler.post {
+                val was = recording
                 recording = s is RideState.Recording
+                rideOn = s !is RideState.Idle
                 Live.ride = when (s) { is RideState.Recording -> "recording"; is RideState.Paused -> "paused"; else -> "not started" }
                 if (s is RideState.Idle) { elapsed = 0.0; lastStep = -1; warned = -1 }
+                // A desk test left on by mistake would take the levers near a trainer that has power.
+                if (recording && Live.deskTest && !profileIndoor) { Live.deskTest = false; Live.say("Desk test ended: a ride started in an outdoor profile"); evaluate() }
+                if (recording && !was) {
+                    recordingSince = SystemClock.elapsedRealtime()
+                    handler.postDelayed({ tellWaiting() }, SCREEN_UP_MS)
+                }
             }
         }
+        karoo.addConsumer<ActiveRidePage> { handler.post { buttons.pageShown() } }
+        registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN))
         karoo.addConsumer<UserProfile> { u ->
             handler.post {
                 if (u.weight > 20) riderKg = u.weight.toDouble()
@@ -111,12 +185,14 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     }
 
     override fun onDestroy() {
+        unregisterReceiver(shutdown)
         handler.removeCallbacksAndMessages(null)
         val t = trainer
         val l = levers
+        val w = watch
         val b = buttons
         val log = rideLog
-        handler.post { l.stop(); t.stop(); b.stop(); log.close() }
+        handler.post { l.stop(); w.stop(); t.stop(); b.stop(); log.close(); stayAwake(false) }
         thread.quitSafely()
         if (Live.actions === this) Live.actions = null
         karoo.disconnect()
@@ -151,21 +227,21 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
      * click of that button does outdoors.
      */
     private fun onLever(b: ZwiftKeys.Button) {
+        hold.used(SystemClock.elapsedRealtime())
+        Levers.find(b)?.let { Live.lever(it) }
         val by = ZwiftKeys.gearsFor(b, prefs::lever)
         if (by != 0) { shift(by); return }
         val slot = when (b) {
-            ZwiftKeys.Button.Y -> Slots.find("ANT_3", "SINGLE")
-            ZwiftKeys.Button.Z -> Slots.find("ANT_4", "SINGLE")
-            else -> null
-        } ?: return
-        val a = prefs.action(slot)
-        Live.lastButton = "${slot.label} (indoor): ${a.label}"
-        buttons.perform(a)
+            ZwiftKeys.Button.Y -> Slots.find(left = true, Press.CLICK)
+            ZwiftKeys.Button.Z -> Slots.find(left = false, Press.CLICK)
+            else -> return
+        }
+        buttons.pressed(slot)
     }
 
     override fun settingsChanged() {
         handler.post {
-            workoutKey = null
+            if (!rideOn) workoutKey = null                   // read it again; in a ride that would start it from the first block
             if (prefs.gearStep != gears.stepPercent) {
                 // Keep about the same gear in the new table.
                 val fresh = Gears(prefs.gearStep)
@@ -182,17 +258,28 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
 
     /** Connects or lets go, by the profile, the switches and whether the trainer is there. */
     private fun evaluate() {
+        if (goingOff) return
         val active = prefs.enabled && (profileFits() || Live.deskTest)
         // The levers only while the trainer is there (so never outdoors), with 15 s of grace for
         // a trainer that drops for a moment: the derailleur shouldn't wake up mid-sprint.
         val now = SystemClock.elapsedRealtime()
         if (trainer.ready) trainerSeenAt = now
         val trainerHere = trainerSeenAt != 0L && now - trainerSeenAt < 15_000
-        val leversWanted = active && prefs.useLevers && prefs.leversName.isNotBlank() && trainerHere
+        if (active && !Live.active) hold.begin()
+        if (active && trainerHere) hold.trainerCame(now)
+        // And only while somebody rides: held, the derailleur can't sleep ([LeverHold]).
+        val leversOn = active && prefs.useLevers && prefs.leversName.isNotBlank() && trainerHere
+        resting = leversOn && !hold.wanted(now, rideOn)
+        val leversWanted = leversOn && !resting
         if (!leversWanted && levers.state != GattLink.State.OFF) {
-            Live.say("Letting go of the levers")
+            Live.say("Letting go of the levers${if (resting) ": nobody has ridden for a while" else ""}. In a minute they shift for real")
             levers.stop()
+            if (resting && rideOn) {
+                alert("levers-rest", "Levers let go", "Pedal to take them back", 10_000)
+            }
         }
+        // At rest, once it no longer shows because of us: seen again, somebody has moved the bike.
+        if (resting && levers.quiet(now)) watch.start() else watch.stop()
         if (active != Live.active) {
             Live.active = active
             if (active) {
@@ -215,6 +302,54 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         }
     }
 
+    /**
+     * A ride starts within the minute in which the derailleur still waits for the indoor mode to
+     * come back: tell the rider, who would find the levers dead on the road.
+     */
+    private fun tellWaiting() {
+        val left = levers.waitsFor(SystemClock.elapsedRealtime())
+        if (left < 5 || Live.active) return
+        Live.say("Ride started, the derailleur shifts for real again in $left s")
+        alert("levers-wait", "Shifts in $left s", "Derailleur waits after Indoor", 8_000)
+    }
+
+    /**
+     * A banner over the Ride screen. The Karoo shows one only while it records, and loses the one
+     * sent before the screen is up, about 3 s after the start. It has room for one line of 16
+     * letters and two of 18, the rest is cut (Karoo 3, 22.12.2026).
+     */
+    private fun alert(id: String, title: String, detail: String, showMs: Long) {
+        val wait = (recordingSince + SCREEN_UP_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+        handler.postDelayed({ karoo.dispatch(InRideAlert(id, R.drawable.ic_campy, title, detail, showMs, R.color.alert_bg, R.color.alert_text)) }, wait)
+    }
+
+    /** What the Karoo knows about the groupset, for our own screen, asked only while that is open. */
+    private fun listenForScreen() {
+        if (Live.screenOpen && screenStreams.isEmpty()) {
+            screenStreams += karoo.addConsumer<OnStreamState>(OnStreamState.StartStreaming(DataType.Type.SHIFTING_REAR_GEAR)) { e ->
+                handler.post { gearStream = e.state; showGroupset() }
+            }
+            screenStreams += karoo.addConsumer<SavedDevices> { e ->
+                handler.post { paired = e.devices.any { d -> d.enabled && d.supportedDataTypes.any { it.startsWith("TYPE_SHIFTING") } }; showGroupset() }
+            }
+            screenStreams += karoo.addConsumer<OnStreamState>(OnStreamState.StartStreaming(DataType.Type.SHIFTING_BATTERY)) { e ->
+                val values = (e.state as? StreamState.Streaming)?.dataPoint?.values
+                Battery.of(values?.get(DataType.Field.SHIFTING_BATTERY_STATUS_REAR_DERAILLEUR))?.let { Live.derailleurBattery = it }
+            }
+        } else if (!Live.screenOpen && screenStreams.isNotEmpty()) {
+            screenStreams.forEach { karoo.removeConsumer(it) }
+            screenStreams.clear()
+            gearStream = StreamState.Idle
+            showGroupset()
+        }
+    }
+
+    private fun showGroupset() {
+        val now = Groupset.of(gearStream, paired)
+        if (now != Live.groupset) Timber.i("%s: groupset %s", TAG, now)
+        Live.groupset = now
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             try { tick() } catch (e: Exception) { Timber.e(e, "%s: tick", TAG) }
@@ -227,7 +362,10 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         val dt = if (lastTick == 0L) 0.0 else (now - lastTick) / 1000.0
         lastTick = now
         if (ticks++ % 40 == 0) buttons.evaluate()        // every 10 s: a grant or another reader may have changed
+        listenForScreen()
+        if (ticks % 4 == 0) { trainer.check(); levers.check() }
         evaluate()
+        stayAwake(levers.state != GattLink.State.OFF)
         loadWorkout()
         if (Live.active && recording && workout != null) elapsed += dt
 
@@ -236,12 +374,17 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
             !prefs.useLevers -> "switched off"
             prefs.leversName.isBlank() -> "no groupset chosen"
             !trainer.ready && Live.active -> "waiting for the trainer"
+            resting -> "resting until you move the bike or pedal, so the groupset can sleep"
+            levers.state == GattLink.State.SEARCHING && levers.note == "looking" -> "looking: move the bike a little to wake the derailleur"
             else -> levers.note
         }
+        Live.trainerReady = trainer.ready
+        Live.leversReady = levers.state == GattLink.State.READY
+        Live.shiftsIn = levers.waitsFor(now)
         Live.gear = gears.number
         Live.gearCount = gears.count
         Live.ratio = gears.factor * prefs.chainring / prefs.cog.coerceAtLeast(1)
-        Live.problem = GearFace.problem(trainer.ready, prefs.useLevers && prefs.leversName.isNotBlank(), levers.state == GattLink.State.READY)
+        Live.problem = GearFace.problem(trainer.ready, prefs.useLevers && prefs.leversName.isNotBlank(), Live.leversReady, resting)
         if (!Live.active) { Live.mode = "off"; Live.targetW = null; Live.stepLeft = null; Live.workoutLeft = null; return }
         control()
         if (ticks % 4 == 0) note()
@@ -262,7 +405,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         Live.workoutLeft = w?.let { (it.seconds - elapsed).coerceAtLeast(0.0) }
         if (w != null && spot != null) {
             Live.stepLeft = spot.left
-            if (spot.index != lastStep) {
+            if (spot.index != lastStep && recording) {   // before and after the ride nobody needs a beep
                 lastStep = spot.index
                 announce(spot.step, w.watts(elapsed, ftp))
             }
@@ -315,7 +458,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
             is Step.Erg -> "ERG ${watts ?: 0} W" to clock(step.seconds.toDouble())
         }
         Live.say("$title, $detail")
-        karoo.dispatch(InRideAlert("indoor-step", R.drawable.ic_campy, title, detail, 4000L, R.color.alert_bg, R.color.alert_text))
+        alert("indoor-step", title, detail, 4_000)
         beep(if (step is Step.Free) listOf(1320 to 250) else listOf(660 to 250))
     }
 
@@ -334,6 +477,18 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         Live.workout = workout?.let { "${it.name} (${clock(it.seconds.toDouble())})" } ?: "free ride"
     }
 }
+
+/** From the start of a recording until the Ride screen can show something: 3 s on the Karoo 3. */
+private const val SCREEN_UP_MS = 4_000L
+
+/** How long the Karoo stays awake for the levers if nobody asks again; asked every 10 s. */
+private const val AWAKE_MS = 30_000L
+
+/**
+ * A connection ends on the air only a second or more after it was let go: 1.1 s, and 1.5 s when the
+ * Karoo restarted, a twentieth of a second after Android was through with everything (22.12.2026).
+ */
+private const val GOODBYE_MS = 1_500L
 
 /** Workouts: a few that come with the add-on, and .zwo files put in its folder on the Karoo. */
 object Workouts {

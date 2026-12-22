@@ -21,11 +21,12 @@ data class GearFace(val gear: Int, val count: Int, val label: String) {
 
         /**
          * What keeps the gears from working, so a press that does nothing explains itself:
-         * "NO TRAINER", "NO LEVERS", or empty when all is well.
+         * "NO TRAINER", "NO LEVERS", "PEDAL FIRST" while the levers rest ([LeverHold]), or
+         * empty when all is well.
          */
-        fun problem(trainerReady: Boolean, leversExpected: Boolean, leversReady: Boolean) = when {
+        fun problem(trainerReady: Boolean, leversExpected: Boolean, leversReady: Boolean, resting: Boolean = false) = when {
             !trainerReady -> "NO TRAINER"
-            leversExpected && !leversReady -> "NO LEVERS"
+            leversExpected && !leversReady -> if (resting) "PEDAL FIRST" else "NO LEVERS"
             else -> ""
         }
     }

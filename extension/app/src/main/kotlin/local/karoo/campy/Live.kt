@@ -1,6 +1,7 @@
 package local.karoo.campy
 
 import android.content.Context
+import android.os.SystemClock
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,7 +23,11 @@ object Live {
     @Volatile var active = false
 
     @Volatile var trainer = "off"
+    @Volatile var trainerReady = false
     @Volatile var levers = "off"
+    @Volatile var leversReady = false
+    /** Seconds until the derailleur shifts for real again after the indoor mode; 0 when it does. */
+    @Volatile var shiftsIn = 0
     @Volatile var lastLevers = ""
 
     @Volatile var gear = 0
@@ -47,11 +52,29 @@ object Live {
     @Volatile var check = ""
 
     // Smart Buttons
-    @Volatile var buttons = "not started"
-    /** What still has to be allowed over adb for the Smart Buttons, as commands; empty when done. */
-    @Volatile var buttonsNeed = ""
-    @Volatile var lastButton = ""
-    @Volatile var buttonSwitch = ""
+    @Volatile var hearing = Hearing.STARTING
+    /** Allowed over adb: to see the presses, and to switch Rain Lock and Battery Save. */
+    @Volatile var mayReadLog = false
+    @Volatile var maySwitch = false
+    /** The add-on's own screen is in front: a press lights up there instead of doing something. */
+    @Volatile var screenOpen = false
+    /** What the Karoo says about the groupset; only asked while the screen is open. */
+    @Volatile var groupset = Groupset.UNKNOWN
+    /** The rear derailleur's battery, the last the Karoo heard of it. */
+    @Volatile var derailleurBattery: Battery? = null
+    /** The last press heard, and what it is set to. */
+    @Volatile var lastPress: PressSeen? = null
+    /** The last shift lever pressed in the indoor mode. */
+    @Volatile var lastLever: LeverSeen? = null
+
+    data class PressSeen(val slot: Slots.Slot, val action: Action, val atUp: Long, val at: String)
+    data class LeverSeen(val slot: Levers.Slot, val atUp: Long)
+
+    fun press(slot: Slots.Slot, action: Action) {
+        lastPress = PressSeen(slot, action, SystemClock.elapsedRealtime(), synchronized(lines) { time.format(Date()) })
+    }
+
+    fun lever(slot: Levers.Slot) { lastLever = LeverSeen(slot, SystemClock.elapsedRealtime()) }
 
     /** Things the service can be asked to do from the screen. */
     @Volatile var actions: Actions? = null
@@ -140,7 +163,7 @@ class Prefs(context: Context) {
 
     /** How much harder each virtual gear is than the one below, in percent ([Gears.STEPS]). */
     var gearStep: Int
-        get() = p.getInt("gearStep", 20)
+        get() = p.getInt("gearStep", Gears.DEFAULT_STEP)
         set(v) = p.edit().putInt("gearStep", v).apply()
 
     /** How many virtual gears a lever button moves, plus is harder. */

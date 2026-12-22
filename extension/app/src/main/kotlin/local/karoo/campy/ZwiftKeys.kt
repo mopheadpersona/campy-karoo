@@ -111,19 +111,23 @@ class PressTracker {
  * The four shift buttons of the two levers and how many virtual gears each moves.
  *
  * The thumb button is "up" and the paddle "down" on both sides, by the groupset's own messages.
- * By default everything on the right hand is harder and everything on the left easier; the paddle
- * one gear, for cruising, and the thumb button two, to drop or gather gears fast around a sprint.
+ * By default everything on the right hand is harder and everything on the left easier, so there is
+ * nothing to think about in a sprint; the paddle moves one gear, for cruising, and the thumb
+ * button two, to drop or gather gears fast.
  */
 object Levers {
-    data class Slot(val button: ZwiftKeys.Button, val label: String, val default: Int) {
+    data class Slot(val button: ZwiftKeys.Button, val left: Boolean, val thumb: Boolean, val default: Int) {
         val key get() = "lever_${button.name}"
+        val label get() = "${if (left) "Left" else "Right"} ${if (thumb) "thumb button" else "paddle"}"
+        /** This part's name in the drawing (Shapes.LEVER). */
+        val part get() = if (thumb) "THUMB" else "PADDLE"
     }
 
     val all = listOf(
-        Slot(ZwiftKeys.Button.SHIFT_DOWN_RIGHT, "Right paddle", 1),
-        Slot(ZwiftKeys.Button.SHIFT_UP_RIGHT, "Right thumb", 2),
-        Slot(ZwiftKeys.Button.SHIFT_DOWN_LEFT, "Left paddle", -1),
-        Slot(ZwiftKeys.Button.SHIFT_UP_LEFT, "Left thumb", -2),
+        Slot(ZwiftKeys.Button.SHIFT_DOWN_LEFT, left = true, thumb = false, default = -1),
+        Slot(ZwiftKeys.Button.SHIFT_DOWN_RIGHT, left = false, thumb = false, default = 1),
+        Slot(ZwiftKeys.Button.SHIFT_UP_LEFT, left = true, thumb = true, default = -2),
+        Slot(ZwiftKeys.Button.SHIFT_UP_RIGHT, left = false, thumb = true, default = 2),
     )
 
     /** Every Campagnolo rear derailleur's Bluetooth name starts like this, then its own number. */
@@ -136,13 +140,13 @@ object Levers {
     fun remember(chosen: String, found: String): String =
         if (chosen == ANY_DERAILLEUR && found.startsWith(ANY_DERAILLEUR)) found else chosen
 
-    /** What a tap on the add-on's screen goes through. */
-    val CHOICES = listOf(1, 2, -1, -2, 0)
+    /** What a lever button can do: so many gears harder, or easier. */
+    val CHOICES = listOf(2, 1, -1, -2, 0)
 
     fun find(b: ZwiftKeys.Button): Slot? = all.firstOrNull { it.button == b }
 
     fun label(by: Int) = when {
-        by == 0 -> "nothing"
+        by == 0 -> "Nothing"
         else -> "${kotlin.math.abs(by)} gear${if (kotlin.math.abs(by) == 1) "" else "s"} ${if (by > 0) "harder" else "easier"}"
     }
 

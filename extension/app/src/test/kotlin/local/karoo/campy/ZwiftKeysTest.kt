@@ -87,7 +87,7 @@ class ZwiftKeysTest {
 
     @Test
     fun everyChoiceHasWords() {
-        assertEquals(listOf("1 gear harder", "2 gears harder", "1 gear easier", "2 gears easier", "nothing"), Levers.CHOICES.map { Levers.label(it) })
+        assertEquals(listOf("2 gears harder", "1 gear harder", "1 gear easier", "2 gears easier", "Nothing"), Levers.CHOICES.map { Levers.label(it) })
     }
 
     @Test

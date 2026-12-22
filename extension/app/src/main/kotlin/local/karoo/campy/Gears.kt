@@ -13,16 +13,24 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /**
- * Virtual gears, as multiples of the real gear (the chainring on the Zwift Cog): from 0.4 times
- * it to 2.6 times or a little more, each [stepPercent] harder than the one below. The chain
+ * Virtual gears, as multiples of the real gear (the chainring on the Zwift Cog): from 0.6 times
+ * it to a little over 2 times, each [stepPercent] harder than the one below. The chain
  * stays on the Cog; only the trainer's resistance changes. (How easy the easiest gear can feel
  * is also bounded by the trainer's own least resistance at that flywheel speed.)
  *
- * Found on the trainer: Zwift's 24 gears 9 % apart take too many clicks, and 12 % is still hard to
- * feel one by one. At 20 % a gear is worth a press. It starts in the 3rd of 12, about Zwift's 8th
- * or 9th: light enough to roll off.
+ * How it came to these: Zwift's own 24 gears, 9 % apart, take too many clicks. With 20 % a gear is
+ * worth a press, and so it was up to 0.8, from 0.4 times the real gear on. But in the middle, where
+ * one rides most, such a step is 1.6 times the watts, too much for steady riding. And a KICKR CORE
+ * gives no less than about 80 W at 90 rpm, so on it everything below 0.6 felt the same, while
+ * beyond about 2 times hardly anything was used.
+ *
+ * So now it goes from 0.6 to about 2.06 times the real gear by 12 %: again 12 gears, each about 1.35
+ * times the watts of the one below at the same cadence, and the thumb button takes two at once. It
+ * starts in the lightest, about Zwift's 8th or 9th, light enough to roll off. Whoever wants it
+ * finer or coarser takes 10, 15 or 20 % on the Gears page: the range stays the same, so there are
+ * more gears then, or fewer.
  */
-class Gears(val stepPercent: Int = 20, start: Int? = null) {
+class Gears(val stepPercent: Int = DEFAULT_STEP, start: Int? = null) {
     private val step = 1 + stepPercent / 100.0
     val count: Int = 1 + ceil(ln(HIGHEST / LOWEST) / ln(step) - 1e-9).toInt()
 
@@ -49,10 +57,12 @@ class Gears(val stepPercent: Int = 20, start: Int? = null) {
     fun set(n: Int) { number = n.coerceIn(1, count) }
 
     companion object {
-        const val LOWEST = 0.4
-        const val HIGHEST = 2.6
-        const val START = 0.58
-        val STEPS = listOf(12, 15, 20, 25)
+        const val LOWEST = 0.6
+        const val HIGHEST = 2.06
+        /** Light enough to roll off; it is the lightest gear. */
+        const val START = 0.6
+        const val DEFAULT_STEP = 12
+        val STEPS = listOf(10, 12, 15, 20)
     }
 }
 

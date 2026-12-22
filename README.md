@@ -10,22 +10,22 @@ groupset, but its own button setup never accepts one. This add-on makes them wor
 > Made by a rider for their own bike. Not made, endorsed or supported by Campagnolo, Hammerhead,
 > SRAM, Wahoo or Zwift; their names are only used to say what this works with.
 
-![The add-on's screen: what each press does](docs/smart-buttons.png)
+![The add-on's screen: what each press does, and the list to choose from](docs/smart-buttons.png)
 
 ## What each press does
 
-| Press | Does | What happens |
+| | Left button | Right button |
 |---|---|---|
-| **Left click** | Previous page | Back to the previous page of the ride screen |
-| **Right click** | Next page | On to the next page |
-| **Left double click** | Zoom out | Shows more of the map |
-| **Right double click** | Zoom in | Brings the map closer |
-| **Left long press** | Battery Save on/off | The screen goes dark until the same press again |
-| **Right long press** | Rain Lock on/off | The touch screen ignores rain and gloves until the same press again |
+| **Click** | Previous page | Next page |
+| **Double click** | Zoom out | Zoom in |
+| **Hold** | Battery Save on, again: off | Rain Lock on, again: off |
 
-That is the setup it comes with. **Every press can be changed** on the add-on's own screen (the
-Karoo's app list, "Campy Karoo"): tap it until it says what you want. Besides the six above there
-are Control Center, lap, and nothing at all.
+That is the setup it comes with. **Every press can be changed**: open "Campy Karoo" from the Karoo's
+app list, tap a field and pick from the list. There are also lap, Control Center, straight to the
+map, screen off, and nothing at all.
+
+Press a button on the bike while that screen is open and it lights up on the drawing, so you see
+which press is which. It does nothing else then.
 
 Good to know:
 
@@ -40,16 +40,21 @@ Good to know:
   Record 13.
 - A **Karoo 3** or a **Karoo 2**.
 - A computer with [adb](https://developer.android.com/tools/adb), **once**, for two permissions.
-  There is no way around it: the Karoo has no screen for giving them.
+  The Karoo has no screen for giving them.
+
+If changing pages is all you want, try [KRemote](https://github.com/lockevod/Karoo-KRemote) first: it
+needs no computer, but gets only one signal per button, so no double clicks and no long presses.
 
 ## Set it up
 
 1. **In MyCampy**, set the Smart Buttons' mode to **ANT Shifting Profile**.
 2. **On the Karoo**, pair the groupset: Sensors, "+". It shows as "Drivetrain".
-3. **Install Campy Karoo**, either way:
-   - With the Karoo companion app, sideload this link:
-     `https://github.com/mopheadpersona/campy-karoo/releases/latest/download/manifest.json`
-   - Or with adb: download `campy-karoo.apk` from the
+3. **Install Campy Karoo**:
+   - **Karoo 3, from your phone**: with the Karoo on Wi-Fi and the Hammerhead Companion app on the
+     phone, press and hold
+     [this link](https://github.com/mopheadpersona/campy-karoo/releases/latest/download/campy-karoo.apk),
+     share it to Hammerhead Companion, then choose "Install" on the Karoo.
+   - **Any Karoo, from a computer**: download `campy-karoo.apk` from the
      [latest release](https://github.com/mopheadpersona/campy-karoo/releases/latest), then
 
          adb install -r campy-karoo.apk
@@ -59,19 +64,20 @@ Good to know:
        adb shell pm grant local.karoo.campy android.permission.READ_LOGS
        adb shell pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS
 
-5. Open **Campy Karoo** from the Karoo's app list. Under the presses it should say "Reading
-   presses: listening", and after a press, "Last press: …".
+   They stay through updates.
+5. Open **Campy Karoo**. A green tick on the drawn Karoo means that the buttons are heard. With an
+   exclamation mark, the **Set-up** page says what is missing.
 
 **What the permissions are for.** READ_LOGS is how it sees the presses: the Karoo writes each one
 to its log and hands them out nowhere else. The add-on only looks for those lines, and nothing
 leaves the Karoo. WRITE_SECURE_SETTINGS switches Rain Lock and Battery Save and, on a Karoo 2, a
-hidden switch that makes it listen to the buttons at all.
+hidden switch that makes it listen to the buttons at all. Without this one the pages, the map and
+the rest still work on a Karoo 3.
 
-**If nothing happens**: is the groupset awake (turn the cranks), is it paired, is MyCampy on "ANT
-Shifting Profile", and does the add-on's screen say "listening"?
-
-On a Karoo 3 the add-on can't read whether Rain Lock or Battery Save is already on. It goes by
-what it last set itself, so if you switched one by hand, the first press may change nothing.
+**If nothing happens**: is the groupset awake (move the bike a little; the buttons don't wake it), is
+it paired, and is MyCampy on "ANT Shifting Profile"? After a long stop the groupset is asleep, and a
+Karoo 3 looks for it for about two minutes only: open the Ride screen again, or switch the screen off
+and on, and it looks once more.
 
 If you also use [karoo-neon-map](https://github.com/mopheadpersona/karoo-neon-map) and gave it
 READ_LOGS, Campy Karoo leaves the buttons to it, so that no press happens twice. To move them here,
@@ -85,9 +91,7 @@ take READ_LOGS away from it and restart the Karoo:
 virtual gears on a smart trainer while the derailleur holds still, without Zwift. If you are only
 here for the Smart Buttons, leave it off: then the add-on never uses Bluetooth at all.
 
-![The levers' setup and the two pages of an Indoor profile](docs/levers-and-gears.png)
-
-Real screenshots; the numbers on the pages are the page editor's made-up ones.
+![The Gears page, and the gear on a page of an Indoor profile](docs/levers-and-gears.png)
 
 | Lever button | Does | Good for |
 |---|---|---|
@@ -96,17 +100,17 @@ Real screenshots; the numbers on the pages are the page editor's made-up ones.
 | **Left paddle** | 1 gear easier | Steady riding, small steps |
 | **Left thumb** | 2 gears easier | Getting out of a sprint |
 
-Each can be changed too. There are 12 gears, 20 % apart (or 12, 15 or 25 %: smaller steps make
-more gears). While the levers change virtual gears, the groupset only sends clicks of the Smart
-Buttons, no double clicks or long presses.
+Each can be changed too. There are 12 gears, 12 % apart, from 0.6 to about 2 times the real one
+(10, 15 or 20 % make more or fewer). While the levers change virtual gears, the groupset only sends
+clicks of the Smart Buttons, no double clicks or long presses.
 
 **What it needs**: groupset firmware 3.1.16 or newer, and a trainer that speaks Bluetooth FTMS.
 Tried with a Wahoo KICKR CORE with a Zwift Cog, on a Karoo 3.
 
 **Set it up**:
 
-1. On the add-on's screen, switch "Virtual gears" on and allow Bluetooth. Tap **Groupset** until it
-   says "first one found". It remembers the derailleur it connects to, so another bike's is never
+1. On the add-on's **Gears** page switch "Virtual gears" on and allow Bluetooth. Tap **Groupset**
+   and choose "The first one found". It remembers the one it connects to, so another bike's is never
    used.
 2. Don't let the Karoo steer the trainer as well: leave the trainer out of its sensors, or set it
    to read-only.
@@ -115,11 +119,18 @@ Tried with a Wahoo KICKR CORE with a Zwift Cog, on a Karoo 3.
 4. Choose that profile. The trainer and the levers connect by themselves. Any other profile lets
    go of both.
 
-**Is my derailleur safe?** It holds still while the add-on has the levers and shifts again when the
-add-on lets go, which it does as soon as you leave the Indoor profile. It only ever connects while
-the trainer is connected too, so never on the road. If the trainer drops out for more than 15
-seconds, the levers shift the real derailleur until it is back: **leave them alone until then**,
-or the chain climbs off the single cog.
+**Is my derailleur safe?** It holds still while the add-on has the levers. The add-on lets go as
+soon as you leave the Indoor profile, and **one minute later** the derailleur shifts for real again;
+it waits that long by itself, and the Gears page counts it down. The add-on only ever connects to it
+while the trainer is connected too, so never on the road. If the trainer drops out for longer than
+that, the levers shift the real derailleur until it is back: **leave them alone until then**, or the
+chain climbs off the single cog.
+
+**And its battery?** Held that way the derailleur can't sleep. So the add-on lets go when nobody has
+pedalled for 10 minutes (30 during a ride) and takes the levers back when you move the bike or
+pedal; the gear field says "PEDAL FIRST" meanwhile. It also lets go before the Karoo switches off.
+Once let go, with the bike standing still, the derailleur fell asleep by itself after three to five
+minutes. The Set-up page shows how full its battery is.
 
 **Workouts** are Zwift workout files (`.zwo`). ERG blocks hold the watts for you; `FreeRide` blocks
 are free holes where you shift and sprint as on the road. Two come with the add-on. Put your own in
@@ -137,9 +148,12 @@ profiles:
 
 ## Status
 
-- **Smart Buttons**: ridden on a Karoo 2 since November 2026, as part of another add-on. On a
-  Karoo 3 all six presses work at the desk; no ride there yet.
-- **Virtual gears**: tried for a few minutes at a time. No full workout ridden yet.
+- **1.0 is new**: tried on a Karoo 3 with the bike on the stand, through restarts too, but not ridden
+  yet, and not tried on a Karoo 2.
+- **Smart Buttons**: ridden on a Karoo 2 since November 2026, as part of another add-on, and in use on
+  a Karoo 3 since December.
+- **Virtual gears**: one full workout ridden with 0.8, nothing dropped. The finer gears since then have
+  only been tried on the stand.
 
 Other Campagnolo groupsets and other trainers: unknown. If you try one, please open an issue and
 say how it went.
@@ -147,14 +161,18 @@ say how it went.
 ## How it works
 
 - **Smart Buttons** (`Buttons.kt`): the groupset sends each press through the ANT+ shifting
-  profile, the Karoo's sensor service logs it as `ButtonPressReceived(…)`, and the add-on does what
-  you chose. After a pause the groupset repeats old presses in a burst; only the newest counts.
+  profile. The Karoo logs that radio message, and a few milliseconds later its own
+  `ButtonPressReceived(…)`. The add-on goes by the first: after a pause the Karoo's report is missing
+  or comes with up to four older presses in front of the new one.
+- **Rain Lock and Battery Save** (`Hold.kt`): a Karoo 3 lets an add-on write these settings but not
+  read them, so it works out from the answers what they are.
 - **Levers** (`ZwiftKeys.kt`, `Links.kt`): the rear derailleur (Bluetooth name `R_DER_…`) speaks the
   protocol of Zwift's own controllers. After a "RideOn" greeting it stops shifting and reports each
   press; when the connection ends it shifts again.
 - **Trainer** (`Ftms.kt`, `Gears.kt`): FTMS simulation in free blocks, target power in ERG blocks.
   While it turns, a line a second goes into a csv file on the Karoo (`RideLog.kt`, the newest 20
   files). Nothing is sent anywhere.
+- **Drawings** (`Art.kt`, `Shapes.kt`): own line drawings, made by `art/draw.py`.
 
 ## Build
 
@@ -164,7 +182,8 @@ Java 17 or newer and the Android SDK (platform 34, build tools 34.0.0):
     sh extension/build.sh testDebugUnitTest
 
 `mac/ble.sh` is a small Bluetooth looker for the Mac that was used to find out what the groupset
-sends.
+sends. `mac/fakebike.sh` makes the Mac pretend to be a trainer and a groupset, to try the virtual
+gears without the bike.
 
 ## Licence
 

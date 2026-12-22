@@ -12,8 +12,18 @@ android {
         applicationId = "local.karoo.campy"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 10
+        versionName = "1.0"
+    }
+    buildTypes {
+        release {
+            // For riders: nobody can look into it over USB. The same key as the debug build, because
+            // Android only lets an update in that is signed like the version before it.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
     }
     buildFeatures {
         buildConfig = true

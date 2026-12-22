@@ -38,18 +38,40 @@ class NumberField(
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         if (format != null) emitter.onNext(UpdateNumericConfig(formatDataTypeId = format))
         // Without a colour the Karoo 3 draws the text invisibly (seen 12.12.2026).
-        if (empty != null) emitter.onNext(ShowCustomStreamState(empty, if (GearArt.night(context)) Color.WHITE else Color.BLACK))
+        if (empty == null) return
+        val main = Handler(Looper.getMainLooper())
+        // Sent once it was replaced by the Karoo's "No Sensor" as soon as the stream said there is
+        // no value (first workout, 20.12.2026): so it is said again for as long as that is so. And it
+        // stays on the field over any value until it is taken back (22.12.2026).
+        var said: Boolean? = null            // not known: an earlier run of the add-on may have left it there
+        var ticks = 0
+        val say = object : Runnable {
+            override fun run() {
+                val nothing = current() == null
+                if (nothing != said) ticks = 0       // the stream's "no value" may come after it and wipe it: said three times
+                if (nothing && (ticks < 3 || ticks % 4 == 0)) emitter.onNext(ShowCustomStreamState(empty, if (GearArt.night(context)) Color.WHITE else Color.BLACK))
+                else if (!nothing && said != false) emitter.onNext(ShowCustomStreamState(null, null))
+                said = nothing
+                ticks++
+                main.postDelayed(this, 500)
+            }
+        }
+        main.post(say)
+        emitter.setCancellable { main.removeCallbacks(say) }
     }
+
+    private fun current() = if (Live.active) value() else null
 
     override fun startStream(emitter: Emitter<StreamState>) {
         val main = Handler(Looper.getMainLooper())
+        var saidNothing = false
         val tick = object : Runnable {
             override fun run() {
-                val v = if (Live.active) value() else null
-                emitter.onNext(
-                    if (v == null) StreamState.NotAvailable
-                    else StreamState.Streaming(DataPoint(dataTypeId, mapOf(DataType.Field.SINGLE to v)))
-                )
+                val v = current()
+                // "Not available" only once: each one wipes the [empty] text off the field.
+                if (v != null) emitter.onNext(StreamState.Streaming(DataPoint(dataTypeId, mapOf(DataType.Field.SINGLE to v))))
+                else if (!saidNothing) emitter.onNext(StreamState.NotAvailable)
+                saidNothing = v == null
                 main.postDelayed(this, 500)
             }
         }

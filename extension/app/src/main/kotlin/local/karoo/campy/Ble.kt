@@ -55,25 +55,33 @@ abstract class GattLink(protected val context: Context, protected val handler: H
 
     /** Is this scan result the device we want? */
     protected abstract fun matches(r: ScanResult): Boolean
+    /** Does it go by a name with [part] in it: the one it sends now or the one Android remembers? */
+    protected fun named(r: ScanResult, part: String) =
+        listOf(r.scanRecord?.deviceName, r.device.name).any { it?.contains(part, ignoreCase = true) == true }
     /**
      * Services the device we want advertises (any one of them is enough). With the screen off
      * Android stops every scan that has no filter, and Battery Save turns the screen off on a
      * ride: without these a device that drops then would never be found again.
      */
     protected abstract val advertised: List<UUID>
+    /** How hard to look. */
+    protected open val scanMode = ScanSettings.SCAN_MODE_LOW_LATENCY
+    /** Look at everything too, every second round ([wideScan])? */
+    protected open val wideToo = true
+    /** The device is on the air: connect to it. */
+    protected open fun found(r: ScanResult) = connect(r.device, r.scanRecord?.deviceName ?: r.device.name)
     /** Services found: subscribe and send the first commands. */
     protected abstract fun onReady(g: BluetoothGatt)
     /** A notification, an indication or a read came in. */
     protected abstract fun onValue(ch: UUID, value: ByteArray)
+    /** The connection is over, ended by us or lost, also one that never got as far as [onReady]. */
+    protected open fun onEnded() {}
     /** The connection dropped (it will be tried again while wanted). */
     protected open fun onLost() {}
 
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
 
-    fun permitted(): Boolean =
-        Build.VERSION.SDK_INT < 31 || (
-            context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
-                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
+    fun permitted(): Boolean = permitted(context)
 
     fun start() {
         if (wanted) return
@@ -94,11 +102,34 @@ abstract class GattLink(protected val context: Context, protected val handler: H
             it.disconnect()
             it.close()
         }
+        if (state == State.READY || state == State.CONNECTING) onEnded()
         gatt = null
         queue.clear()
         busy = false
         state = State.OFF
         note = "off"
+    }
+
+    /** The connection is gone: clean up, and look for the device again while it is wanted. */
+    private fun dropped() {
+        gatt?.close()
+        gatt = null
+        queue.clear()
+        busy = false
+        val was = state
+        state = State.OFF
+        note = "lost, trying again"
+        if (was == State.READY || was == State.CONNECTING) onEnded()
+        if (was == State.READY) onLost()
+        if (wanted) later(3000)
+    }
+
+    /** With Bluetooth switched off the connection is gone, but Android doesn't always say so. Called once a second. */
+    fun check() {
+        if (state != State.CONNECTING && state != State.READY) return
+        if (adapter?.isEnabled == true) return
+        Timber.i("%s: %s: Bluetooth went off", TAG, tag)
+        dropped()
     }
 
     /** Try again in [ms]; a newer call replaces a waiting one. */
@@ -109,7 +140,7 @@ abstract class GattLink(protected val context: Context, protected val handler: H
 
     private val retry = Runnable { search() }
     // Long scans get throttled by Android: stop and start again now and then.
-    private val rescan = Runnable { if (scanning) { stopScan(); later(1000) } }
+    private val rescan = Runnable { if (scanning) { stopScan(); later(restMs(rounds)) } }
 
     /** Scans for the device every time: groupsets may change their Bluetooth address. */
     private fun search() {
@@ -123,11 +154,12 @@ abstract class GattLink(protected val context: Context, protected val handler: H
         // With the screen on, every second round looks without a filter, for a device that
         // advertises differently than those seen so far. With it off only a filter works at all.
         val screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive != false
-        val wide = wideScan(rounds++, screenOn)
+        val wide = wideToo && wideScan(rounds, screenOn)
+        rounds++
         val filters = if (wide) null else advertised.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
         if (rounds <= 2) Timber.i("%s: %s: looking %s, screen %s", TAG, tag, if (wide) "at everything" else "by service", if (screenOn) "on" else "off")
         try {
-            scanner.startScan(filters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scan)
+            scanner.startScan(filters, ScanSettings.Builder().setScanMode(scanMode).build(), scan)
         } catch (e: Exception) {
             scanning = false
             note = "scan refused: ${e.message}"
@@ -135,7 +167,7 @@ abstract class GattLink(protected val context: Context, protected val handler: H
             return
         }
         handler.removeCallbacks(rescan)
-        handler.postDelayed(rescan, 25_000)
+        handler.postDelayed(rescan, scanMs(wide))
     }
 
     private fun stopScan() {
@@ -152,7 +184,7 @@ abstract class GattLink(protected val context: Context, protected val handler: H
                 stopScan()
                 handler.removeCallbacks(rescan)
                 rounds = 0
-                connect(result.device)
+                found(result)
             }
         }
 
@@ -165,9 +197,9 @@ abstract class GattLink(protected val context: Context, protected val handler: H
         }
     }
 
-    private fun connect(d: BluetoothDevice) {
+    private fun connect(d: BluetoothDevice, name: String?) {
         state = State.CONNECTING
-        deviceName = d.name ?: d.address
+        deviceName = name ?: d.address
         note = "connecting to $deviceName"
         Timber.i("%s: %s: connecting to %s (%s)", TAG, tag, deviceName, d.address)
         gatt = d.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -183,15 +215,7 @@ abstract class GattLink(protected val context: Context, protected val handler: H
                     g.discoverServices()
                 } else {
                     Timber.i("%s: %s: disconnected from %s (status %d)", TAG, tag, deviceName, status)
-                    g.close()
-                    gatt = null
-                    queue.clear()
-                    busy = false
-                    val was = state
-                    state = State.OFF
-                    note = "lost, trying again"
-                    if (was == State.READY) onLost()
-                    if (wanted) later(3000)
+                    dropped()
                 }
             }
         }
@@ -303,7 +327,22 @@ abstract class GattLink(protected val context: Context, protected val handler: H
     companion object {
         val CCCD: UUID = uuid16(0x2902)
 
+        /** What Android wants to be asked for before it lets an add-on scan: up to Android 11 that is the location. */
+        val PERMISSIONS = if (Build.VERSION.SDK_INT < 31) arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            else arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+
+        fun permitted(c: Context) = PERMISSIONS.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
         /** Should scan number [round] (from 0) look without a filter? */
         fun wideScan(round: Int, screenOn: Boolean) = screenOn && round % 2 == 1
+
+        /**
+         * How long one scan lasts. Without a filter only shortly: with all the neighbours'
+         * devices it took a quarter of a processor core (22.12.2026).
+         */
+        fun scanMs(wide: Boolean) = if (wide) 6_000L else 25_000L
+
+        /** The rest before the next: longer after some minutes without luck, the device has no power then. */
+        fun restMs(round: Int) = if (round < 12) 1_000L else 10_000L
     }
 }

@@ -3,6 +3,7 @@ package local.karoo.campy
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Handler
 import android.os.ParcelUuid
@@ -12,10 +13,13 @@ import java.util.UUID
 
 /**
  * The trainer over Bluetooth FTMS: reads speed, cadence and power, and sets ERG or simulation.
- * The Karoo itself must not steer the trainer at the same time (README, "Set up the virtual gears").
+ * The Karoo itself must not steer the trainer at the same time (README, "Set it up").
  */
 class TrainerLink(context: Context, handler: Handler, private val nameHas: () -> String) : GattLink(context, handler, "trainer") {
     var onData: ((Ftms.BikeData) -> Unit)? = null
+    /** Connected again, after so many milliseconds without it. */
+    var onBack: ((Long) -> Unit)? = null
+    private var lostAt: Long? = null
     @Volatile var control = "not asked"
         private set
     private var controlPoint: BluetoothGattCharacteristic? = null
@@ -28,12 +32,13 @@ class TrainerLink(context: Context, handler: Handler, private val nameHas: () ->
     /** By name when one is set (the trainer may not advertise FTMS), else the first FTMS trainer. */
     override fun matches(r: ScanResult): Boolean {
         val want = nameHas().trim()
-        val name = r.device.name ?: r.scanRecord?.deviceName ?: ""
-        if (want.isNotEmpty()) return name.contains(want, ignoreCase = true)
+        if (want.isNotEmpty()) return named(r, want)
         return ParcelUuid(Ftms.SERVICE) in r.scanRecord?.serviceUuids.orEmpty()
     }
 
     override fun onReady(g: BluetoothGatt) {
+        lostAt?.let { onBack?.invoke(SystemClock.elapsedRealtime() - it) }
+        lostAt = null
         controlPoint = find(g, Ftms.SERVICE, Ftms.CONTROL_POINT)
         if (controlPoint == null) note = "connected, but no FTMS control point: can't steer it"
         subscribe(find(g, Ftms.SERVICE, Ftms.BIKE_DATA))
@@ -64,7 +69,7 @@ class TrainerLink(context: Context, handler: Handler, private val nameHas: () ->
         }
     }
 
-    override fun onLost() { control = "not asked"; controlPoint = null }
+    override fun onLost() { control = "not asked"; controlPoint = null; lostAt = SystemClock.elapsedRealtime() }
 
     val ready get() = state == State.READY && controlPoint != null
 
@@ -96,11 +101,20 @@ class TrainerLink(context: Context, handler: Handler, private val nameHas: () ->
  * While this link is up the derailleur no longer shifts: it is only started in the Indoor profile
  * with the trainer connected ([CampyExtension.evaluate]).
  */
-class LeversLink(context: Context, handler: Handler, private val nameHas: () -> String) : GattLink(context, handler, "levers") {
+open class LeversLink(context: Context, handler: Handler, private val nameHas: () -> String, tag: String = "levers") : GattLink(context, handler, tag) {
     var onPress: ((ZwiftKeys.Button) -> Unit)? = null
     /** The groupset answered: its full Bluetooth name. */
     var onGroupset: ((String) -> Unit)? = null
     private val tracker = PressTracker()
+    private var indoor = false
+    private var freedAt: Long? = null                    // the end of the indoor mode
+    private var leftAt: Long? = null                     // the end of any connection
+
+    /** Seconds until the derailleur shifts for real again after we let go; 0 when it does ([LeverHold.waitsFor]). */
+    fun waitsFor(nowMs: Long): Int = LeverHold.waitsFor(freedAt, nowMs)
+
+    /** Is the time over for which the derailleur shows by itself after we let go of it ([LeverHold.quiet])? */
+    fun quiet(nowMs: Long): Boolean = LeverHold.quiet(leftAt, nowMs)
 
     /** All of the groupset's parts advertise this one; the name tells the derailleur from the shifters. */
     override val advertised = listOf(uuid16(0x0480))
@@ -108,10 +122,9 @@ class LeversLink(context: Context, handler: Handler, private val nameHas: () -> 
     override fun matches(r: ScanResult): Boolean {
         val want = nameHas().trim()
         if (want.isEmpty()) return false           // never guess which device is the groupset
-        val name = r.device.name ?: r.scanRecord?.deviceName ?: return false
         val services = r.scanRecord?.serviceUuids.orEmpty()
         if (ParcelUuid(Ftms.SERVICE) in services) return false     // that's a trainer
-        return name.contains(want, ignoreCase = true)
+        return named(r, want)
     }
 
     override fun onReady(g: BluetoothGatt) {
@@ -143,6 +156,8 @@ class LeversLink(context: Context, handler: Handler, private val nameHas: () -> 
         if (keys == null || keys.isNotEmpty()) Live.lastLevers = value.hex()
         if (ch == ZwiftKeys.SYNC_TX && value.size >= 6 && value.copyOf(6).contentEquals(ZwiftKeys.RIDE_ON)) {
             note = "connected, indoor mode (the derailleur holds still)"
+            indoor = true
+            freedAt = null
             Live.say("Levers: the groupset answered RideOn: indoor mode on")
             deviceName?.let { onGroupset?.invoke(it) }
             return
@@ -154,8 +169,25 @@ class LeversLink(context: Context, handler: Handler, private val nameHas: () -> 
         }
     }
 
+    override fun onEnded() {
+        leftAt = SystemClock.elapsedRealtime()
+        if (indoor) freedAt = leftAt
+        indoor = false
+    }
+
     override fun onLost() {
         tracker.reset()
-        Live.say("Levers disconnected: the derailleur should shift for real again")
+        Live.say("Levers disconnected: in a minute the derailleur shifts for real again")
     }
+}
+
+/**
+ * Listens for the derailleur without touching it, while the levers rest: it shows again when
+ * somebody moves the bike, and then only for three minutes ([CampyExtension.evaluate]).
+ */
+class LeversWatch(context: Context, handler: Handler, nameHas: () -> String) : LeversLink(context, handler, nameHas, "watch") {
+    var onSeen: (() -> Unit)? = null
+    override val scanMode = ScanSettings.SCAN_MODE_LOW_POWER
+    override val wideToo = false
+    override fun found(r: ScanResult) { stop(); onSeen?.invoke() }
 }
