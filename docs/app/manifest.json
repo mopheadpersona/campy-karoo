@@ -1,0 +1,19 @@
+{
+  "label": "Campy Karoo",
+  "packageName": "local.karoo.campy",
+  "latestApkUrl": "https://github.com/mopheadpersona/campy-karoo/releases/latest/download/campy-karoo.apk",
+  "latestVersion": "1.0",
+  "latestVersionCode": 10,
+  "developer": "mopheadpersona",
+  "description": "Makes the Smart Buttons of Campagnolo 13-speed wireless groupsets work on the Karoo: change pages, zoom the map, Rain Lock and Battery Save from the levers, each press your choice. Needs two permissions given once from a computer (adb), see the README. Extra, experimental and off by default: virtual gears on a smart trainer with the shift levers. Not affiliated with Campagnolo or Hammerhead.",
+  "releaseNotes": "New screen: a drawing of the handlebar shows what each press does, tap a field to change it. The first press after a pause is no longer lost. Rain Lock and Battery Save react to the first press. New actions: Show map, Screen off. Virtual gears: finer steps (12 x 12 %), and the derailleur may sleep when nobody pedals. Updates now show up on the Karoo.",
+  "screenshotUrls": [
+    "https://raw.githubusercontent.com/mopheadpersona/campy-karoo/main/docs/smart-buttons.png",
+    "https://raw.githubusercontent.com/mopheadpersona/campy-karoo/main/docs/levers-and-gears.png"
+  ],
+  "tags": [
+    "buttons",
+    "indoor",
+    "data-fields"
+  ]
+}

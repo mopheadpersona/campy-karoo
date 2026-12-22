@@ -41,8 +41,8 @@ Good to know:
 - A Campagnolo 13-speed wireless groupset **with Smart Buttons**. Made and tried with a Super
   Record 13.
 - A **Karoo 3** or a **Karoo 2**.
-- A computer with [adb](https://developer.android.com/tools/adb), **once**, for two permissions.
-  The Karoo has no screen for giving them.
+- A computer with Chrome or Edge, **once**, for two permissions. The Karoo has no screen for giving
+  them.
 
 If changing pages is all you want, try [KRemote](https://github.com/lockevod/Karoo-KRemote) first: it
 needs no computer, but gets only one signal per button, so no double clicks and no long presses.
@@ -51,24 +51,31 @@ needs no computer, but gets only one signal per button, so no double clicks and 
 
 1. **In MyCampy**, set the Smart Buttons' mode to **ANT Shifting Profile**.
 2. **On the Karoo**, pair the groupset: Sensors, "+". It shows as "Drivetrain".
-3. **Install Campy Karoo**:
-   - **Karoo 3, from your phone**: with the Karoo on Wi-Fi and the Hammerhead Companion app on the
-     phone, press and hold
-     [this link](https://github.com/mopheadpersona/campy-karoo/releases/latest/download/campy-karoo.apk),
-     share it to Hammerhead Companion, then choose "Install" on the Karoo.
-   - **Any Karoo, from a computer**: download `campy-karoo.apk` from the
-     [latest release](https://github.com/mopheadpersona/campy-karoo/releases/latest), then
-
-         adb install -r campy-karoo.apk
-
-4. **Give it the two permissions**, once, with developer mode and USB debugging on:
-
-       adb shell pm grant local.karoo.campy android.permission.READ_LOGS
-       adb shell pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS
-
-   They stay through updates.
-5. Open **Campy Karoo**. A green tick on the drawn Karoo means that the buttons are heard. With an
+3. **On a computer**, open **[the install page](https://mopheadpersona.github.io/campy-karoo/)** in
+   Chrome or Edge, plug the Karoo in and press the button. It installs Campy Karoo and gives it the two
+   permissions, and both stay through updates. The page is new, so far tried with a Karoo 3 on a Mac;
+   if it doesn't work for you, [by hand](#by-hand) does.
+4. Open **Campy Karoo**. A green tick on the drawn Karoo means that the buttons are heard. With an
    exclamation mark, the **Set-up** page says what is missing.
+
+### By hand
+
+Install it, one way or the other:
+
+- **Karoo 3, from your phone**: with the Karoo on Wi-Fi and the Hammerhead Companion app on the phone,
+  press and hold
+  [this link](https://github.com/mopheadpersona/campy-karoo/releases/latest/download/campy-karoo.apk),
+  share it to Hammerhead Companion, then choose "Install" on the Karoo.
+- **Any Karoo, from a computer** with [adb](https://developer.android.com/tools/adb): download
+  `campy-karoo.apk` from the
+  [latest release](https://github.com/mopheadpersona/campy-karoo/releases/latest), then
+
+      adb install -r campy-karoo.apk
+
+Then give it the two permissions, once, with adb and with developer mode and USB debugging on:
+
+    adb shell pm grant local.karoo.campy android.permission.READ_LOGS
+    adb shell pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS
 
 **What the permissions are for.** READ_LOGS is how it sees the presses: the Karoo writes each one
 to its log and hands them out nowhere else. The add-on only looks for those lines, and nothing
@@ -182,6 +189,9 @@ Java 17 or newer and the Android SDK (platform 34, build tools 34.0.0):
 
     sh extension/build.sh                      # extension/app/build/outputs/apk/debug/app-debug.apk
     sh extension/build.sh testDebugUnitTest
+
+`docs/` is the install page. Its `adb.js` is a very small adb for the browser (WebUSB), tried against a
+pretend Karoo by `node --test test/adb.test.mjs`.
 
 `mac/ble.sh` is a small Bluetooth looker for the Mac that was used to find out what the groupset
 sends. `mac/fakebike.sh` makes the Mac pretend to be a trainer and a groupset, to try the virtual

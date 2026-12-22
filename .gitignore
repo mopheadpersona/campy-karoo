@@ -4,6 +4,8 @@ build/
 .kotlin/
 local.properties
 *.apk
+# but the install page brings the released one along
+!docs/app/campy-karoo.apk
 *.idsig
 *.jks
 mac/logs/
