@@ -8,5 +8,6 @@ local.properties
 !docs/app/campy-karoo.apk
 *.idsig
 *.jks
+*.keystore
 mac/logs/
 .DS_Store

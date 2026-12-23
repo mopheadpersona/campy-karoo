@@ -2,9 +2,10 @@
 
 [![Downloads](https://img.shields.io/github/downloads/mopheadpersona/campy-karoo/campy-karoo.apk?label=downloads&displayAssetName=false&color=2a7de1)](https://github.com/mopheadpersona/campy-karoo/releases)
 
-**Campagnolo's Smart Buttons, working on a Hammerhead Karoo.** Change pages, zoom the map, lock
-the touch screen in the rain or save battery from the levers, with gloves on, without letting go
-of the bars.
+**Campagnolo's Smart Buttons, working on a Hammerhead Karoo.** Like
+[Ki2](https://github.com/valterc/ki2), but for Campagnolo: change pages, zoom the map, lock the
+touch screen in the rain or save battery from the levers, with gloves on, without letting go of
+the bars.
 
 The Karoo hears every press of the two small extra buttons on a Campagnolo 13-speed wireless
 groupset, but its own button setup never accepts one. This add-on makes them work.
@@ -38,11 +39,11 @@ Good to know:
 
 ## What you need
 
-- A Campagnolo 13-speed wireless groupset **with Smart Buttons**. Made and tried with a Super
-  Record 13.
+- A Campagnolo 13-speed wireless groupset **with Smart Buttons**: a **Super Record 13**, which this
+  was made and tried with, or a **Record 13**, which has the same buttons but hasn't been tried yet.
 - A **Karoo 3** or a **Karoo 2**.
-- A computer with Chrome or Edge, **once**, for two permissions. The Karoo has no screen for giving
-  them.
+- A computer with Chrome or Edge, **once**, for two permissions: the Karoo has no screen for giving
+  them. There is nothing to install on the computer, no adb either.
 
 If changing pages is all you want, try [KRemote](https://github.com/lockevod/Karoo-KRemote) first: it
 needs no computer, but gets only one signal per button, so no double clicks and no long presses.
@@ -51,12 +52,37 @@ needs no computer, but gets only one signal per button, so no double clicks and 
 
 1. **In MyCampy**, set the Smart Buttons' mode to **ANT Shifting Profile**.
 2. **On the Karoo**, pair the groupset: Sensors, "+". It shows as "Drivetrain".
-3. **On a computer**, open **[the install page](https://mopheadpersona.github.io/campy-karoo/)** in
+3. **On the Karoo, once**, switch on USB debugging: open Settings, About, and tap "Build number" seven
+   times. Go back, open Developer options and switch on "USB debugging"
+   ([Hammerhead's page about it](https://support.hammerhead.io/hc/en-us/articles/30696553134363-Karoo-Enabling-Developer-Options)).
+   Then **on a computer**, open **[the install page](https://mopheadpersona.github.io/campy-karoo/)** in
    Chrome or Edge, plug the Karoo in and press the button. It installs Campy Karoo and gives it the two
-   permissions, and both stay through updates. The page is new, so far tried with a Karoo 3 on a Mac;
-   if it doesn't work for you, [by hand](#by-hand) does.
+   permissions, and both stay through updates. If the list it shows is empty, USB debugging is off, or
+   the cable only charges. The page is new, so far tried with a Karoo 3 on a Mac;
+   [Windows and Linux](#windows-and-linux) may need something more. If it doesn't work for you,
+   [by hand](#by-hand) does.
 4. Open **Campy Karoo**. A green tick on the drawn Karoo means that the buttons are heard. With an
    exclamation mark, the **Set-up** page says what is missing.
+
+### Windows and Linux
+
+So far the install page has only been tried on a Mac. If it says that the browser can't get hold of the
+Karoo, first close Android Studio and adb (`adb kill-server`) and try again: only one program can talk to
+it. If it still says so:
+
+- **Windows** needs its WinUSB driver for the Karoo. Since Android 11 the device asks Windows for it by
+  itself, so a Karoo 3 (Android 12) should need nothing. A Karoo 2 (Android 8) doesn't ask: give it a
+  driver by hand, for example the [Google USB Driver](https://developer.android.com/studio/run/win-usb),
+  as [Google describes it](https://developer.android.com/studio/run/oem-usb).
+- **Linux** keeps the Karoo to itself until a udev rule lets you in. On Ubuntu:
+
+      sudo apt-get install android-sdk-platform-tools-common
+      sudo usermod -aG plugdev $LOGNAME
+
+  Then log out and in, and plug the Karoo in again
+  ([Google's page about it](https://developer.android.com/studio/run/device)).
+
+Please [say how it went](https://github.com/mopheadpersona/campy-karoo/issues).
 
 ### By hand
 
@@ -191,7 +217,8 @@ Java 17 or newer and the Android SDK (platform 34, build tools 34.0.0):
     sh extension/build.sh testDebugUnitTest
 
 `docs/` is the install page. Its `adb.js` is a very small adb for the browser (WebUSB), tried against a
-pretend Karoo by `node --test test/adb.test.mjs`.
+pretend Karoo, and `explain.js` puts the browser's errors into plain words. The tests:
+`node --test test/*.test.mjs`.
 
 `mac/ble.sh` is a small Bluetooth looker for the Mac that was used to find out what the groupset
 sends. `mac/fakebike.sh` makes the Mac pretend to be a trainer and a groupset, to try the virtual

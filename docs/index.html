@@ -3,23 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Campy Karoo: put it on your Karoo</title>
-<meta name="description" content="Installs Campy Karoo on a Hammerhead Karoo over USB, from Chrome, without adb.">
+<title>Campy Karoo: Campagnolo Smart Buttons on a Hammerhead Karoo</title>
+<meta name="description" content="Makes the Campagnolo Smart Buttons work on a Hammerhead Karoo: pages, map zoom, Rain Lock and Battery Save from the levers. Installs over USB from Chrome or Edge, without adb.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Campy Karoo: Campagnolo Smart Buttons on a Hammerhead Karoo">
+<meta property="og:description" content="Pages, map zoom, Rain Lock and Battery Save from the levers. Free, and installs over USB from Chrome or Edge.">
+<meta property="og:url" content="https://mopheadpersona.github.io/campy-karoo/">
+<meta property="og:image" content="https://mopheadpersona.github.io/campy-karoo/smart-buttons.png">
+<meta property="og:image:width" content="988">
+<meta property="og:image:height" content="800">
+<meta property="og:image:alt" content="The add-on's screen: a drawing of the handlebar with what each press does, and the list to choose from">
 <style>
   :root { color-scheme: dark; --ground: #0b0d10; --panel: #1e2329; --line: #333b45; --text: #fff; --soft: #a9b4c0; --blue: #4aa3ff; --green: #3ddc84; --red: #ff7b72; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.5 system-ui, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 40px 20px 64px; }
-  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 12px; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 10px; }
   h2 { font-size: 20px; margin: 40px 0 8px; }
   p { margin: 0 0 12px; }
   a { color: var(--blue); }
   .soft { color: var(--soft); }
-  img { display: block; width: 100%; height: auto; margin: 28px 0 0; }
-  button { font: 600 18px/1 system-ui, sans-serif; color: #04121f; background: var(--blue); border: 0; border-radius: 12px; padding: 17px 24px; margin: 24px 0 20px; cursor: pointer; }
+  img { display: block; width: 100%; height: auto; margin: 36px 0 0; }
+  .how { margin: 20px 0 0; padding-left: 38px; }
+  .how h2 { position: relative; font-size: 18px; line-height: 26px; margin: 0 0 4px; }
+  .how h2 b { position: absolute; left: -38px; width: 26px; border-radius: 50%; background: var(--blue); color: #04121f; font-size: 15px; text-align: center; }
+  .how p { margin: 0; color: var(--soft); }
+  @media (max-width: 480px) { .how { padding-left: 0; } .how h2 { padding-left: 38px; } .how h2 b { left: 0; } }
+  button { font: 600 18px/1.1 system-ui, sans-serif; color: #04121f; background: var(--blue); border: 0; border-radius: 12px; padding: 16px 24px; margin: 14px 8px 0 0; cursor: pointer; }
+  button.second { background: var(--panel); color: var(--blue); }
   button:disabled { background: var(--line); color: var(--soft); cursor: default; }
   button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
-  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ol { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
   li { display: grid; grid-template-columns: 26px 1fr; gap: 4px 12px; background: var(--panel); border-radius: 12px; padding: 14px 16px; }
   li b { font-weight: 600; }
   li small { grid-column: 2; font-size: 15px; color: var(--soft); }
@@ -30,7 +44,7 @@
   li.bad small { color: var(--red); }
   @keyframes turn { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { li.now i { animation: none; border-right-color: var(--blue); } }
-  #word { min-height: 1.5em; margin-top: 16px; }
+  .how #word { min-height: 1.5em; margin-top: 12px; }
   #word.bad { color: var(--red); }
   #word.good { color: var(--green); }
   code { font: 14px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
@@ -41,43 +55,64 @@
 <body>
 <main>
   <h1>Campy Karoo</h1>
-  <p>Campagnolo's Smart Buttons, working on a Hammerhead Karoo. This page puts the add-on on your Karoo and gives it the two permissions it needs.</p>
-  <p class="soft">You need a computer with Chrome or Edge, and a USB-C cable to the Karoo. Safari, Firefox and iPhones can't do this. An Android phone with Chrome may, nobody has tried yet.</p>
-  <p class="soft">Before or after it, set the Smart Buttons to "ANT Shifting Profile" in MyCampy and pair the groupset with the Karoo: <a href="https://github.com/mopheadpersona/campy-karoo#set-it-up">how</a>.</p>
+  <p>Campagnolo's Smart Buttons, working on a Hammerhead Karoo. This page installs the add-on and gives it the two permissions it needs.</p>
+  <p class="soft">You need a computer with Chrome or Edge, and a USB-C cable that carries data. Some only charge.</p>
 
-  <button id="go">Connect the Karoo</button>
+  <section class="how" id="once">
+    <h2><b>1</b> On the Karoo, once: switch on USB debugging</h2>
+    <p>Open Settings, About, and tap "Build number" seven times. Go back, open Developer options and switch on "USB debugging".</p>
+  </section>
+
+  <section class="how" id="plug">
+    <h2><b>2</b> <span>Plug the Karoo in and connect</span></h2>
+    <p>Press the button and choose the Karoo in the list. A Karoo 3 is called SCUBAPIIOT-IDP there.</p>
+    <button id="go">Connect the Karoo</button><button id="send" class="second" hidden>Send this page to your computer</button>
+    <p id="word" role="status"></p>
+  </section>
   <ol id="steps" aria-live="polite">
-    <li data-step="connect"><i></i><b>Connect</b><small>Plug the Karoo in, press the button above, choose it in the list (a Karoo 3 is called SCUBAPIIOT-IDP there). Then tap Allow on the Karoo.</small></li>
+    <li data-step="connect"><i></i><b>Connect</b><small>Tap Allow on the Karoo when it asks.</small></li>
     <li data-step="install"><i></i><b>Install Campy Karoo</b><small></small></li>
     <li data-step="logs"><i></i><b>Let it hear the buttons</b><small>The Karoo writes each press to its log and hands it out nowhere else.</small></li>
     <li data-step="settings"><i></i><b>Let it switch Rain Lock and Battery Save</b><small>On a Karoo 2 also the hidden switch for the buttons.</small></li>
   </ol>
-  <p id="word" role="status"></p>
+
+  <section class="how">
+    <h2><b>3</b> In MyCampy: set the buttons up</h2>
+    <p>Before or after the rest, set the Smart Buttons to "ANT Shifting Profile" in MyCampy and pair the groupset with the Karoo: <a href="https://github.com/mopheadpersona/campy-karoo#set-it-up">how</a>.</p>
+  </section>
 
   <img src="smart-buttons.png" width="988" height="800" alt="The add-on's screen: a drawing of the handlebar with what each press does, and the list to choose from">
 
-  <h2>If the Karoo isn't in the list</h2>
-  <p class="soft">On the Karoo open Settings, About, and tap "Build number" seven times. Then switch on "USB debugging" under Developer options. If adb or Android Studio is open on this computer, close it: only one program can talk to the Karoo.</p>
-  <p class="soft">So far this page has been tried with a Karoo 3 on a Mac. <a href="https://github.com/mopheadpersona/campy-karoo/issues">Tell us</a> how it went with yours.</p>
+  <h2>Tried so far</h2>
+  <p class="soft">A Karoo 3 on a Mac. Nobody has said yet how it goes with a Karoo 2, on Windows, on Linux or from an Android phone. <a href="https://github.com/mopheadpersona/campy-karoo/issues">Tell us</a> how it went with yours. <a href="https://github.com/mopheadpersona/campy-karoo#windows-and-linux">Windows and Linux</a> may need something more.</p>
 
   <h2>What this page does</h2>
   <p class="soft">It runs these commands on the Karoo and nothing else. After an install it asks GitHub once for the released file, so that GitHub's download counter goes up by one. Nothing about you or your Karoo is sent.</p>
   <details class="soft"><summary>The commands</summary>
-    <p><code>cmd package install -r campy-karoo.apk<br>pm grant local.karoo.campy android.permission.READ_LOGS<br>pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS<br>dumpsys package local.karoo.campy</code></p>
+    <p><code>getprop ro.product.model<br>dumpsys package local.karoo.campy<br>cmd package install -r campy-karoo.apk<br>pm grant local.karoo.campy android.permission.READ_LOGS<br>pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS</code></p>
   </details>
   <p class="soft" style="margin-top:24px">Not made by, or connected with, Campagnolo or Hammerhead. <a href="https://github.com/mopheadpersona/campy-karoo">Source and more about it</a></p>
 </main>
 
 <script type="module">
 import { Adb, makeKey, UsbPipe } from './adb.js';
+import { explain, systemOf } from './explain.js';
 
 const APP = 'local.karoo.campy';
-const button = document.getElementById('go'), word = document.getElementById('word');
-const say = (text, tone = '') => { word.textContent = text; word.className = tone; };
+const PAGE = location.origin + location.pathname;
+const system = systemOf(navigator), phone = system === 'android' || system === 'ios';
+const button = document.getElementById('go'), send = document.getElementById('send'), word = document.getElementById('word');
+const show = it => it.scrollIntoView({ block: 'nearest' });   // only if it is out of sight
+const say = (text, tone = '', link = null) => {
+    word.textContent = text; word.className = tone;
+    if (link) word.append(' ', Object.assign(document.createElement('a'), { href: link.href, textContent: link.text }));
+    if (text) show(word);
+};
 const step = (name, state, text) => {
     const li = document.querySelector(`[data-step=${name}]`);
     li.className = state;
     if (text !== undefined) li.querySelector('small').textContent = text;
+    return li;
 };
 
 /** This browser's own key, kept here so the Karoo only has to ask once. */
@@ -95,13 +130,6 @@ async function count() {
     stop.abort();
 }
 
-function explain(e) {
-    if (e.name === 'NotFoundError') return 'No Karoo chosen. Not in the list? See below.';
-    if (/claim|access denied/i.test(e.message)) return 'Another program is using the Karoo. Close adb or Android Studio (adb kill-server), then try again.';
-    if (/disconnected|transfer|device unavailable/i.test(e.message)) return 'The connection to the Karoo broke off. Check the cable and try again.';
-    return e.message;
-}
-
 async function work() {
     let at = 'connect', pipe = null;
     const begin = (name, text) => { at = name; step(name, 'now', text); };
@@ -110,7 +138,7 @@ async function work() {
         begin('connect', 'Connecting');
         pipe = await UsbPipe.open(device);
         const adb = new Adb(pipe);
-        await adb.connect(await key(), 'campy-karoo@browser', () => step('connect', 'now', 'Tap Allow on the Karoo. Its screen is dark? Press one of its buttons.'));
+        await adb.connect(await key(), 'campy-karoo@browser', () => show(step('connect', 'now', 'Tap Allow on the Karoo. Its screen is dark? Press one of its buttons.')));
         const model = await adb.shell('getprop ro.product.model');
         step('connect', 'done', model === 'k24' ? 'A Karoo 3.' : `A Karoo (${model}).`);
 
@@ -136,8 +164,9 @@ async function work() {
         say('Done. Unplug the Karoo, choose a ride profile and open Campy Karoo from its app list: a green tick means that the buttons are heard.', 'good');
         button.textContent = 'Another Karoo';
     } catch (e) {
-        step(at, 'bad');
-        say(explain(e), 'bad');
+        step(at, 'bad', at === 'connect' ? 'Not connected.' : undefined);
+        const { text, link } = explain(e, system);
+        say(text, 'bad', link);
         button.textContent = 'Try again';
     } finally {
         await pipe?.close();
@@ -145,10 +174,28 @@ async function work() {
     }
 }
 
+/** Gets this page to a computer, or into another browser: with the phone's own share sheet, or as a copied link. */
+async function pass() {
+    if (phone && navigator.share) {
+        try { await navigator.share({ title: document.title, url: PAGE }); say('Now open it on the computer, in Chrome or Edge.', 'good'); return; }
+        catch (e) { if (e.name === 'AbortError') return; }  // closed without sending; anything else: copy it
+    }
+    try { await navigator.clipboard.writeText(PAGE); say(phone ? 'Link copied. Send it to yourself and open it on a computer, in Chrome or Edge.' : 'Link copied. Paste it into Chrome or Edge.', 'good'); }
+    catch { say(`Open this address in Chrome or Edge${phone ? ' on a computer' : ''}: ${PAGE}`); }
+}
+
+send.onclick = pass;
+button.onclick = () => { button.disabled = true; say(''); document.querySelectorAll('#steps li').forEach(li => { li.className = ''; }); work(); };
+const [title, text] = document.querySelectorAll('#plug h2 span, #plug h2 + p');
 if (!navigator.usb) {
-    button.disabled = true;
-    say("This browser can't talk to USB. Please open the page in Chrome or Edge on a computer.", 'bad');
-} else button.onclick = () => { button.disabled = true; say(''); document.querySelectorAll('li').forEach(li => { li.className = ''; }); work(); };
+    button.hidden = true; send.hidden = false; send.className = '';
+    title.textContent = phone ? 'On a computer: open this page and connect' : 'Open this page in Chrome or Edge and connect';
+    text.textContent = "This browser can't reach the Karoo over USB.";
+    if (!phone) send.textContent = 'Copy the link for Chrome or Edge';
+} else if (phone) {
+    send.hidden = false;
+    text.textContent += ' Nobody has tried it from an Android phone yet, a computer is the surer way.';
+}
 </script>
 </body>
 </html>
