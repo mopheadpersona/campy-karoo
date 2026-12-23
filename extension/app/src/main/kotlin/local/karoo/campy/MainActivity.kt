@@ -1,6 +1,7 @@
 package local.karoo.campy
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Build
@@ -17,8 +18,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * The add-on's screen on the Karoo, three pages: what the Smart Buttons do, the virtual gears, and
- * whether everything is set up. A Smart Button pressed while it is open lights up in the picture
+ * The add-on's screen on the Karoo, four pages: what the Smart Buttons do, the groupset's gear and
+ * batteries, the virtual gears, and whether everything is set up. A Smart Button pressed while it is open lights up in the picture
  * and does nothing else.
  *
  * It also takes settings from adb, for example:
@@ -26,7 +27,7 @@ import android.widget.TextView
  */
 class MainActivity : Activity() {
     private enum class Page(val label: String, val icon: String) {
-        BUTTONS("Buttons", Icons.BUTTONS), GEARS("Gears", Icons.GEARS), SETUP("Set-up", Icons.CHECKS)
+        BUTTONS("Buttons", Icons.BUTTONS), BIKE("Bike", Icons.BIKE), GEARS("Gears", Icons.GEARS), SETUP("Set-up", Icons.CHECKS)
     }
 
     /** One thing to choose in a list. */
@@ -46,6 +47,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        Live.remember(prefs)
         if (savedInstanceState == null) applyExtras(intent)     // not again when Android rebuilds the screen
         kit = Kit(this, Look(night = nightWanted ?: GearArt.night(this)))
         savedInstanceState?.getString("page")?.let { page = Page.valueOf(it) }
@@ -139,6 +141,7 @@ class MainActivity : Activity() {
         val all = kit.column()
         val body = when (page) {
             Page.BUTTONS -> buttonsPage()
+            Page.BIKE -> bikePage()
             Page.GEARS -> scrolling(gearsPage())
             Page.SETUP -> scrolling(setupPage())
         }
@@ -196,6 +199,33 @@ class MainActivity : Activity() {
                 Live.hearing.ok -> hint.says("Tap a field to change it. Press a Smart Button and it lights up here.", Tone.SOFT)
                 else -> hint.says("${Live.hearing.short}: see Set-up", Tone.WARN)
             }
+        }
+        return col
+    }
+
+    /** The groupset: its parts with their batteries, and the gear the chain is in. */
+    private fun bikePage(): View {
+        val col = kit.column()
+        val whole = FrameLayout(this)
+        // Under the picture, which lets a tap through: the gear, to choose the cassette and the chainrings.
+        val gear = View(this).apply { background = kit.plate(Tone.PAGE, touch = true); isFocusable = false; setOnClickListener { chooseCassette() } }
+        val bike = BikeView(this, kit.look)
+        whole.addView(gear)
+        whole.addView(bike)
+        col.add(kit, whole, h = BikeArt.HEIGHT)
+        val hint = kit.text(20, Tone.SOFT).apply { gravity = Gravity.CENTER }
+        col.add(kit, hint, h = 0, share = 1f, beside = 8)
+        var at: List<Int>? = null
+        pageWatch += {
+            val f = BikeFace.now()
+            bike.show(f)
+            if (at != BikeArt.gearAt(f)) BikeArt.gearAt(f).let { (l, t, r, b) ->
+                at = BikeArt.gearAt(f)
+                gear.layoutParams = FrameLayout.LayoutParams(kit.px(r - l), kit.px(b - t)).apply { leftMargin = kit.px(l); topMargin = kit.px(t) }
+            }
+            gear.contentDescription = "Gear ${f.number}: choose the cassette"
+            val (says, warns) = BikeFace.hint(f, Live.charges, Live.groupset, System.currentTimeMillis())
+            hint.says(says, if (warns) Tone.WARN else Tone.SOFT)
         }
         return col
     }
@@ -281,6 +311,7 @@ class MainActivity : Activity() {
     /** What works and what is missing. */
     private fun setupPage(): View {
         val col = kit.column().apply { setPadding(0, kit.px(4), 0, kit.px(14)) }
+        Live.newVersion?.let { new -> item(col, { "Version ${new.name} is out" }, { listOf(new.news, "Tap here, then Campy Karoo, Update.").filter { it.isNotEmpty() }.joinToString("\n") }) { openExtensions() } }
         toggle(col, "Smart Buttons", "The small round button on the inside of each Campagnolo lever.", { prefs.smartButtons }) {
             prefs.smartButtons = !prefs.smartButtons
             Live.actions?.settingsChanged()
@@ -293,7 +324,8 @@ class MainActivity : Activity() {
                 else -> Live.hearing.about
             }
         })
-        check(col, { if (Live.groupset == Groupset.HERE && Live.derailleurBattery?.low != true) Icons.TICK else if (Live.groupset == Groupset.MISSING || Live.derailleurBattery?.low == true) Icons.ALARM else Icons.INFO }, {
+        fun low() = BikeFace.now().low
+        check(col, { if (Live.groupset == Groupset.MISSING || low() != null) Icons.ALARM else if (Live.groupset == Groupset.HERE) Icons.TICK else Icons.INFO }, {
             when (Live.groupset) {
                 Groupset.HERE -> "Groupset connected"
                 Groupset.AWAY -> "Groupset not connected"
@@ -302,7 +334,7 @@ class MainActivity : Activity() {
             }
         }, {
             when (Live.groupset) {
-                Groupset.HERE -> Live.derailleurBattery?.let { "Rear derailleur's battery: ${it.words}." } ?: "The Karoo hears it."
+                Groupset.HERE -> low()?.let { "${it.label}: ${it.cure}." } ?: "The page Bike shows its gear and its batteries."
                 Groupset.MISSING -> "On the Karoo: Sensors, +. It shows as \"Drivetrain\"."
                 Groupset.AWAY -> "The Karoo only looks for it when the Ride screen opens. Open that, move the bike a little, and come back."
                 else -> "Move the bike a little to wake it. In the Karoo's Sensors it is called \"Drivetrain\"."
@@ -321,15 +353,18 @@ class MainActivity : Activity() {
                 if (Live.shiftsIn > 0) "Let go. They shift for real again in ${Live.shiftsIn} s." else if (Live.active) Live.levers else "Off outside Indoor profiles: they shift for real."
             })
         }
+        toggle(col, "Tell about new versions", "Once a day the add-on asks GitHub whether there is one. Nothing else is sent.", { prefs.updates }) { prefs.updates = !prefs.updates }
         heading(col, "What happened")
         val log = kit.text(19, Tone.SOFT).apply { typeface = Typeface.MONOSPACE }
         col.add(kit, log, above = 6, beside = 16)
         pageWatch += {
             log.says("Profile ${Live.profile}${if (Live.indoor) " (indoor)" else ""}, ride ${Live.ride}\n\n" + details() + Live.recent().joinToString("\n"))
         }
-        about(col, "Campy Karoo ${BuildConfig.VERSION_NAME}. Not made by Campagnolo or Hammerhead.")
+        about(col, "Campy Karoo ${Version.installed(this).name}. Not made by Campagnolo or Hammerhead.")
         return col
     }
+
+    private fun openExtensions() = try { startActivity(Intent(Updates.EXTENSIONS)) } catch (e: ActivityNotFoundException) { Live.say("Open Extensions among the Karoo's apps") }
 
     private fun grant(permission: String) = "adb shell pm grant $packageName android.permission.$permission"
 
@@ -367,6 +402,36 @@ class MainActivity : Activity() {
         val picture = LeversView(this, kit.look, only = slot)
         openSheet(slot.label, picture, LeversView.HEIGHT, Levers.CHOICES.map { by ->
             Choice("", Icons.gears(by), Levers.label(by), Levers.about(by), by == prefs.lever(slot)) { prefs.setLever(slot, by) }
+        })
+    }
+
+    /** The cassette, and then the chainrings: with both the gear can be told in teeth. */
+    private fun chooseCassette() {
+        val (gravel, road) = Gearing.CASSETTES.keys.partition { it in Gearing.GRAVEL }
+        val all = (if (BikeFace.now().gravel) gravel + road else road + gravel) + Gearing.OTHER
+        openSheet("Your cassette", null, 0, all.map { name ->
+            val teeth = Gearing.CASSETTES[name]
+            Choice(if (teeth == null) "Something else" else if (name in gravel) "Super Record X, Record X" else "Super Record 13, Record 13",
+                if (teeth == null) Icons.NOTHING else Icons.GEARS, if (teeth == null) "Another one" else name,
+                teeth?.let { "${it.take(4).joinToString(" ")} … ${it.takeLast(5).joinToString(" ")}" } ?: "The gear is counted then: 4/13.", name == prefs.cassette) {
+                prefs.cassette = name
+                Live.remember(prefs)
+                if (teeth != null) main.post { chooseRings() }
+            }
+        })
+    }
+
+    private fun chooseRings() {
+        val one = Gearing.SINGLES.map { it to "One chainring" }
+        val two = Gearing.DOUBLES.map { it to "Two chainrings" }
+        // First what fits: a front derailleur that was heard of, or none.
+        val all = (if (Part.FRONT in Live.charges.of) two + one else one + two) + (Gearing.OTHER to "Something else")
+        openSheet("Your chainrings", null, 0, all.map { (name, group) ->
+            Choice(group, if (name == Gearing.OTHER) Icons.NOTHING else Icons.BUTTONS, if (name == Gearing.OTHER) "Another size" else name,
+                if (name == Gearing.OTHER) "Only the cog is told then: 17T." else "${name.replace("/", " and ")} teeth", name == prefs.rings) {
+                prefs.rings = name
+                Live.remember(prefs)
+            }
         })
     }
 

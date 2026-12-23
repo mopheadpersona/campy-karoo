@@ -13,7 +13,11 @@ import android.os.SystemClock
 import android.provider.Settings
 import io.hammerhead.karooext.models.KarooEffect
 import io.hammerhead.karooext.models.MarkLap
+import io.hammerhead.karooext.models.PauseRide
 import io.hammerhead.karooext.models.PerformHardwareAction
+import io.hammerhead.karooext.models.PlayBeepPattern
+import io.hammerhead.karooext.models.ResumeRide
+import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.ShowMapPage
 import io.hammerhead.karooext.models.StreamState
 import io.hammerhead.karooext.models.TurnScreenOff
@@ -29,13 +33,19 @@ enum class Action(val id: String, val group: String, val label: String, val abou
     PAGE_BACK("page_back", "Ride screen", "Previous page", "Back one page."),
     PAGE_NEXT("page_next", "Ride screen", "Next page", "On to the next page."),
     LAP("lap", "Ride screen", "Lap", "Marks a lap."),
-    CONTROL_CENTER("control_center", "Ride screen", "Control Center", "The Karoo's panel from the top of the screen."),
+    PAUSE("pause", "Ride screen", "Pause", "Pauses the ride. Again: goes on."),
+    BELL("bell", "Ride screen", "Bell", "The Karoo rings, to warn others."),
+    DRAWER("drawer", "Ride screen", "Drawer", "Opens and shuts climbs, laps, workout."),
+    CONTROL_CENTER("control_center", "Ride screen", "Control Center", "The Karoo's panel from the top."),
     ZOOM_IN("zoom_in", "Map", "Zoom in", "Brings the map closer."),
     ZOOM_OUT("zoom_out", "Map", "Zoom out", "Shows more of the map."),
     SHOW_MAP("show_map", "Map", "Show map", "Straight to the map page."),
+    PIN("pin", "Map", "Drop pin", "Marks this spot on the map."),
     RAIN_LOCK("rain_lock", "Screen", "Rain Lock", "Touch off for rain and gloves. Again: on."),
     BATTERY_SAVE("battery_save", "Screen", "Battery Save", "Screen dark to save power. Again: back."),
     SCREEN_OFF("screen_off", "Screen", "Screen off", "Dark until any press."),
+    KEY_SELECT("key_select", "The Karoo's own keys", "Lower right", "Select. In a ride: pause, and on again."),
+    KEY_BACK("key_back", "The Karoo's own keys", "Lower left", "Back. In a ride: a lap. In a pause: end it?"),
     GEAR_UP("gear_up", "Trainer", "Harder gear", "One virtual gear. Nothing outdoors."),
     GEAR_DOWN("gear_down", "Trainer", "Easier gear", "One virtual gear. Nothing outdoors."),
     NONE("none", "Off", "Nothing", "This press does nothing.");
@@ -44,10 +54,33 @@ enum class Action(val id: String, val group: String, val label: String, val abou
     val needsSettings get() = this == RAIN_LOCK || this == BATTERY_SAVE
 
     /** Still done on a dark screen; any other press then only wakes it. */
-    val worksInTheDark get() = this == RAIN_LOCK || this == BATTERY_SAVE || this == GEAR_UP || this == GEAR_DOWN
+    val worksInTheDark get() = this == RAIN_LOCK || this == BATTERY_SAVE || this == GEAR_UP || this == GEAR_DOWN || this == BELL
+
+    /** What to ask of the Karoo, if it does this one by itself and there is something to do in this state of the ride. */
+    fun effect(ride: RideState): KarooEffect? = when (this) {
+        PAGE_BACK -> PerformHardwareAction.TopLeftPress
+        PAGE_NEXT -> PerformHardwareAction.TopRightPress
+        KEY_BACK -> PerformHardwareAction.BottomLeftPress
+        KEY_SELECT -> PerformHardwareAction.BottomRightPress
+        CONTROL_CENTER -> PerformHardwareAction.ControlCenterComboPress
+        DRAWER -> PerformHardwareAction.DrawerActionComboPress
+        LAP -> MarkLap
+        // Auto Pause ends by itself; pressed then, it becomes a real pause.
+        PAUSE -> when (ride) { RideState.Recording -> PauseRide; is RideState.Paused -> if (ride.auto) PauseRide else ResumeRide; RideState.Idle -> null }
+        BELL -> RING
+        ZOOM_IN -> ZoomPage(true)
+        ZOOM_OUT -> ZoomPage(false)
+        SHOW_MAP -> ShowMapPage(false)
+        SCREEN_OFF -> TurnScreenOff
+        PIN, RAIN_LOCK, BATTERY_SAVE, GEAR_UP, GEAR_DOWN, NONE -> null
+    }
 
     companion object {
         fun of(id: String?): Action? = entries.firstOrNull { it.id == id }
+
+        /** A bicycle bell for the Karoo's beeper: two quick trills. */
+        val RING = PlayBeepPattern(List(2) { List(3) { listOf(tone(2700, 45), tone(3200, 45)) }.flatten() + tone(null, 110) }.flatten().dropLast(1))
+        private fun tone(hz: Int?, ms: Int) = PlayBeepPattern.Tone(hz, ms)
     }
 }
 
@@ -117,11 +150,14 @@ enum class Groupset {
     }
 }
 
-/** The Karoo's five words for a sensor's battery, in its order (0 = new). */
-enum class Battery(val words: String) {
-    NEW("full"), GOOD("good"), OK("OK"), LOW("low, charge it soon"), CRITICAL("nearly empty, charge it now");
+/** The five levels of a battery, in the Karoo's order (0 = new) and the groupset's own (1 = new). */
+enum class Battery(val short: String) {
+    NEW("full"), GOOD("good"), OK("OK"), LOW("low"), CRITICAL("empty");
 
     val low get() = this == LOW || this == CRITICAL
+
+    /** Out of five. */
+    val bars get() = entries.size - ordinal
 
     companion object {
         fun of(value: Double?): Battery? = value?.toInt()?.let { entries.getOrNull(it) }
@@ -147,8 +183,13 @@ class SmartButtons(
     private val prefs: Prefs,
     private val dispatch: (KarooEffect) -> Boolean,
     private val shift: (Int) -> Unit,
+    private val dropPin: () -> Unit,
+    private val onCharge: (ButtonWatcher.PartCharge) -> Unit,
 ) {
-    private val watcher = ButtonWatcher({ m -> handler.post { onMessage(m) } }, { press -> handler.post { onReport(press) } })
+    /** Whether a ride is on, for [Action.PAUSE]. */
+    var ride: RideState = RideState.Idle
+
+    private val watcher = ButtonWatcher({ m -> handler.post { onMessage(m) } }, { press -> handler.post { onReport(press) } }, { c -> handler.post { onCharge(c) } })
     private val once = OnePress()
     private var watching = false
     private var keepingSwitch = false
@@ -240,18 +281,12 @@ class SmartButtons(
     fun perform(a: Action) {
         when (a) {
             Action.NONE -> {}
-            Action.PAGE_BACK -> dispatch(PerformHardwareAction.TopLeftPress)
-            Action.PAGE_NEXT -> dispatch(PerformHardwareAction.TopRightPress)
-            Action.ZOOM_IN -> dispatch(ZoomPage(true))
-            Action.ZOOM_OUT -> dispatch(ZoomPage(false))
-            Action.SHOW_MAP -> dispatch(ShowMapPage(false))
-            Action.CONTROL_CENTER -> dispatch(PerformHardwareAction.ControlCenterComboPress)
             Action.RAIN_LOCK -> toggle(RAIN_LOCK, a.label)
             Action.BATTERY_SAVE -> toggle(BATTERY_SAVE, a.label)
-            Action.SCREEN_OFF -> dispatch(TurnScreenOff)
-            Action.LAP -> dispatch(MarkLap)
+            Action.PIN -> dropPin()
             Action.GEAR_UP -> shift(1)
             Action.GEAR_DOWN -> shift(-1)
+            else -> a.effect(ride)?.let(dispatch) ?: Live.say("${a.label}: nothing to do, ride ${Live.ride}")
         }
     }
 
@@ -410,14 +445,18 @@ object LogAccess {
 
 /**
  * Reads the Karoo's log for Smart Button presses ("ButtonPressReceived"), on its own thread.
- * Seen on the Karoo 2 (1.613) and the Karoo 3 (1.674).
+ * Seen on the Karoo 2 (1.613) and the Karoo 3 (1.674). On the way it hears how full the
+ * groupset's batteries are: it says so for each part about three times a minute.
  */
-class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPress: (Heard) -> Unit) {
+class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPress: (Heard) -> Unit, private val onCharge: (PartCharge) -> Unit = {}) {
 
     data class Heard(val sensor: String, val button: String, val type: String, val atMs: Long)
 
     /** The groupset's radio message about its newest press, with its count of presses. */
     data class Message(val count: Int, val press: Heard)
+
+    /** The groupset's radio message about the battery of one of its parts. */
+    data class PartCharge(val sensor: String, val part: Part, val charge: Charge)
 
     @Volatile private var running = false
     @Volatile private var process: Process? = null
@@ -459,6 +498,7 @@ class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPres
                         val now = SystemClock.elapsedRealtime()
                         val message = parseMessage(line)
                         if (message != null && !old.contains(message.press.atMs, now)) onMessage(message)
+                        if (message == null) parseCharge(line)?.let(onCharge)
                         val heard = parse(line) ?: continue
                         if (!old.contains(heard.atMs, now)) onPress(heard)
                     }
@@ -490,13 +530,14 @@ class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPres
 
     companion object {
         /**
-         * What logcat lets through: the Karoo's report of a press, and page 2 of the ANT+ shifting
-         * profile (device type 0x22) as the Karoo's radio logs it; the Karoo 2 puts [A4] in front.
+         * What logcat lets through: the Karoo's report of a press, and pages 2 (presses) and 52
+         * (batteries) of the ANT+ shifting profile (device type 0x22) as the Karoo's radio logs
+         * them; the Karoo 2 puts [A4] in front.
          * One pattern that begins with a plain R, because logcat tries it at every letter of every
          * line: as two patterns side by side the reader took three times the processor time of
          * 0.9, like this about one and a half times (Karoo 3, 22.12.2026).
          */
-        const val FILTER = """R(?:eceived\(.*AntButtonPress|x (?:\[A4\])?\[11\]\[4E\]\[..\]\[02\].{28}\[C0\]\[..\]\[..\]\[22\])"""
+        const val FILTER = """R(?:eceived\(.*AntButtonPress|x (?:\[A4\])?\[11\]\[4E\]\[..\]\[[05]2\].{28}\[C0\]\[..\]\[..\]\[22\])"""
         private const val RESTART_MS = 5_000L
         private const val SHORT_MS = 10_000L
         /** The lines already in the log come at once when reading begins. */
@@ -509,6 +550,9 @@ class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPres
             """^\s*(\d+)\.(\d{3})\s.*Rx (?:\[A4\])?\[11\]\[4E\]\[..\]\[02\]\[(..)\]\[(.)(.)\](?:\[..\]){5}\[C0\]\[(..)\]\[(..)\]\[22\]\[(..)\]"""
         )
         private val KINDS = mapOf("0" to "SINGLE", "1" to "DOUBLE", "2" to "LONG")
+        private val CHARGE_LINE = Regex(
+            """^\s*(\d+)\.(\d{3})\s.*Rx (?:\[A4\])?\[11\]\[4E\]\[..\]\[52\]\[..\]\[(.).\](?:\[..\]){4}\[(.).\]\[C0\]\[(..)\]\[(..)\]\[22\]\[(..)\]"""
+        )
 
         /**
          * The radio message about a press, or null for any other line: page 2, the count of
@@ -520,6 +564,18 @@ class ButtonWatcher(private val onMessage: (Message) -> Unit, private val onPres
             val type = KINDS[kind] ?: return null
             val sensor = "${(high + low).toInt(16)}-34-${trans.toInt(16)}"
             return Message(count.toInt(16), Heard(sensor, "ANT_${channel.toInt(16)}", type, sec.toLong() * 1000 + ms.toLong()))
+        }
+
+        /**
+         * The radio message about a battery, or null for any other line: page 52, which part of how
+         * many (0x23: the second kind, the rear derailleur, of three), hours in use, volts, and the
+         * level in three bits: 1 new to 5 critical, 7 not known (the levers after a pause).
+         */
+        fun parseCharge(line: String): PartCharge? {
+            if ("][52][" !in line) return null
+            val (sec, ms, part, level, low, high, trans) = (CHARGE_LINE.find(line) ?: return null).destructured
+            val battery = Battery.entries.getOrNull((level.toInt(16) and 7) - 1) ?: return null
+            return PartCharge("${(high + low).toInt(16)}-34-${trans.toInt(16)}", Part.of(part.toInt(16)) ?: return null, Charge(battery, sec.toLong() * 1000 + ms.toLong()))
         }
 
         /** One log line in `logcat -v epoch` form, or null when it is not a button press. */

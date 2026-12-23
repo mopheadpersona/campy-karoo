@@ -53,6 +53,9 @@ class Drawing(private val layers: List<Shapes.Layer>) {
     companion object {
         val LEVER by lazy { Drawing(Shapes.LEVER) }
         val BAR by lazy { Drawing(Shapes.BAR) }
+        val REAR by lazy { Drawing(Shapes.REAR) }
+        val REAR_X by lazy { Drawing(Shapes.REAR_X) }
+        val FRONT by lazy { Drawing(Shapes.FRONT) }
     }
 }
 
@@ -70,10 +73,13 @@ private class Still(private val paint: (Canvas) -> Unit) {
 /** Line icons on a grid of 24 by 24. */
 object Icons {
     private const val PAGE = "M7,3H17a2,2 0 0,1 2,2V19a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V5a2,2 0 0,1 2,-2Z"
+    /** The Karoo without its keys: the one meant is drawn beside it. */
+    private const val KEYS = "M8,3H16a2,2 0 0,1 2,2V19a2,2 0 0,1 -2,2H8a2,2 0 0,1 -2,-2V5a2,2 0 0,1 2,-2Z"
     private const val LENS = "M10.5,4a6.5,6.5 0 1,0 0,13a6.5,6.5 0 1,0 0,-13ZM15.3,15.3L21,21M7.5,10.5h6"
     private const val BARS = "M4,21v-3M9.3,21v-6M14.6,21v-9M20,21v-12"
 
     const val BUTTONS = "M12,3a9,9 0 1,0 0,18a9,9 0 1,0 0,-18ZM12,10a2,2 0 1,0 0,4a2,2 0 1,0 0,-4Z"
+    const val BIKE = "M6,11.6a4.4,4.4 0 1,0 0,8.8a4.4,4.4 0 1,0 0,-8.8ZM18,11.6a4.4,4.4 0 1,0 0,8.8a4.4,4.4 0 1,0 0,-8.8ZM6,16L9.3,8.5H15.8L11.8,16H6M7.8,5.5h2.8M9.3,8.5L8.2,5.5M18,16L15,5.2h2.6"
     const val GEARS = BARS
     const val CHECKS = "M3.5,6.5l1.7,1.7L8.5,4.5M3.5,12.5l1.7,1.7L8.5,10.5M3.5,18.5l1.7,1.7L8.5,16.5M12.5,6.5H21M12.5,12.5H21M12.5,18.5H21"
     const val BACK = "M14.5,4.5L7,12l7.5,7.5"
@@ -90,13 +96,19 @@ object Icons {
         Action.PAGE_BACK -> PAGE + "M13.7,8L9.7,12l4,4"
         Action.PAGE_NEXT -> PAGE + "M10.3,8l4,4 -4,4"
         Action.LAP -> "M6,21.5V4H19l-3,4.5 3,4.5H6"
+        Action.PAUSE -> "M12,3a9,9 0 1,0 0,18a9,9 0 1,0 0,-18ZM9.7,8.8v6.4M14.3,8.8v6.4"
+        Action.BELL -> "M12,4a5.5,5.5 0 0,0 -5.5,5.5V13L4.5,17H19.5L17.5,13V9.5A5.5,5.5 0 0,0 12,4ZM12,2.5V4M9.8,20a2.3,2.3 0 0,0 4.4,0"
+        Action.DRAWER -> PAGE + "M5,15.5H19M9.5,11.5L12,9l2.5,2.5"
         Action.CONTROL_CENTER -> "M3,7.5H12M18,7.5H21M15,4.5a3,3 0 1,0 0,6a3,3 0 1,0 0,-6ZM3,16.5H6M12,16.5H21M9,13.5a3,3 0 1,0 0,6a3,3 0 1,0 0,-6Z"
         Action.ZOOM_IN -> LENS + "M10.5,7.5v6"
         Action.ZOOM_OUT -> LENS
         Action.SHOW_MAP -> "M3,6.5L9,4l6,2.5L21,4V17.5L15,20l-6,-2.5L3,20ZM9,4V17.5M15,6.5V20"
+        Action.PIN -> "M12,21.5C8,17 5.5,13.5 5.5,10a6.5,6.5 0 0,1 13,0C18.5,13.5 16,17 12,21.5ZM12,7.7a2.3,2.3 0 1,0 0,4.6a2.3,2.3 0 1,0 0,-4.6Z"
         Action.RAIN_LOCK -> "M7,11H17a2,2 0 0,1 2,2v6.5a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V13a2,2 0 0,1 2,-2ZM8,11V7a4,4 0 0,1 8,0v4M12,14.2c-.9,1.1 -1.3,1.7 -1.3,2.4a1.3,1.3 0 0,0 2.6,0c0,-.7 -.4,-1.3 -1.3,-2.4Z"
         Action.BATTERY_SAVE -> "M4.5,7.5H17a2,2 0 0,1 2,2v5a2,2 0 0,1 -2,2H4.5a2,2 0 0,1 -2,-2v-5a2,2 0 0,1 2,-2ZM22,11v2M6.5,11.2v1.6"
         Action.SCREEN_OFF -> PAGE + "M3,3L21,21"
+        Action.KEY_SELECT -> KEYS + "M21.5,14.5v4M9.3,12.3l2,2 3.4,-4.3"
+        Action.KEY_BACK -> KEYS + "M2.5,14.5v4M13.2,8.8L10,12l3.2,3.2"
         Action.GEAR_UP -> HARDER
         Action.GEAR_DOWN -> EASIER
         Action.NONE -> NOTHING
@@ -106,7 +118,7 @@ object Icons {
     fun gears(by: Int) = if (by > 0) HARDER else if (by < 0) EASIER else NOTHING
 
     private val paths = HashMap<String, Path>()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+    private val paint by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND } }
 
     /** Paints one, [size] wide, around [x],[y]. */
     fun draw(c: Canvas, icon: String, x: Float, y: Float, size: Float, color: Int) {

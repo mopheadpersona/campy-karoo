@@ -24,8 +24,9 @@ groupset, but its own button setup never accepts one. This add-on makes them wor
 | **Hold** | Battery Save on, again: off | Rain Lock on, again: off |
 
 That is the setup it comes with. **Every press can be changed**: open "Campy Karoo" from the Karoo's
-app list, tap a field and pick from the list. There are also lap, Control Center, straight to the
-map, screen off, and nothing at all.
+app list, tap a field and pick from the list. There are also lap, pause, a bell to warn others, a pin
+on the map, the drawer with climbs and laps, Control Center, straight to the map, screen off, the
+Karoo's own two lower keys, and nothing at all.
 
 Press a button on the bike while that screen is open and it lights up on the drawing, so you see
 which press is which. It does nothing else then.
@@ -37,16 +38,29 @@ Good to know:
 - There is a delay of one to two seconds. Nearly all of it is the groupset waiting to see whether
   a click becomes a double click.
 
+## Your gear and your batteries
+
+![The page Bike, and the field "Real gear" on a ride page](docs/bike.png)
+
+The page **Bike** shows the gear the chain is in and how full each battery of the groupset is. Only
+what your groupset reports is there: with one chainring no front derailleur, and no battery for a
+lever that only brakes. A battery that runs low turns orange.
+
+Tap the gear there once and choose your cassette and your chainrings: then it says 48×21 instead of
+6/13. The same gear is there for your ride pages, as the field **Real gear**: with the derailleur
+where there is room, else with the cassette alone.
+
 ## What you need
 
-- A Campagnolo 13-speed wireless groupset **with Smart Buttons**: a **Super Record 13**, which this
-  was made and tried with, or a **Record 13**, which has the same buttons but hasn't been tried yet.
+- A Campagnolo 13-speed wireless groupset **with Smart Buttons**: a **Super Record 13** (its gravel
+  version X speaks the same protocol), which this was made and tried with, or a **Record 13**, which
+  has the same buttons but hasn't been tried yet.
 - A **Karoo 3** or a **Karoo 2**.
 - A computer with Chrome or Edge, **once**, for two permissions: the Karoo has no screen for giving
   them. There is nothing to install on the computer, no adb either.
 
 If changing pages is all you want, try [KRemote](https://github.com/lockevod/Karoo-KRemote) first: it
-needs no computer, but gets only one signal per button, so no double clicks and no long presses.
+needs no computer. For it the groupset is a simple remote, so a long press is just another click.
 
 ## Set it up
 
@@ -63,6 +77,16 @@ needs no computer, but gets only one signal per button, so no double clicks and 
    [by hand](#by-hand) does.
 4. Open **Campy Karoo**. A green tick on the drawn Karoo means that the buttons are heard. With an
    exclamation mark, the **Set-up** page says what is missing.
+
+### Updates
+
+The computer is only needed that once. On a Karoo 3 a new version takes one tap: Apps, Extensions,
+Campy Karoo, **Update**. It comes over Wi-Fi, and the permissions stay. (A Karoo 2 should do the same,
+not tried. Version 0.8 can't do it yet: install the new one once more.)
+
+Since 1.1 the add-on also **tells you** when there is a new version, and what is new in it, in the
+Control Center. For that it asks GitHub once a day, never during a ride. Nothing about you or your
+Karoo is sent, and it can be switched off on the Set-up page.
 
 ### Windows and Linux
 
@@ -104,8 +128,8 @@ Then give it the two permissions, once, with adb and with developer mode and USB
     adb shell pm grant local.karoo.campy android.permission.WRITE_SECURE_SETTINGS
 
 **What the permissions are for.** READ_LOGS is how it sees the presses: the Karoo writes each one
-to its log and hands them out nowhere else. The add-on only looks for those lines, and nothing
-leaves the Karoo. WRITE_SECURE_SETTINGS switches Rain Lock and Battery Save and, on a Karoo 2, a
+to its log and hands them out nowhere else. The add-on only looks for those lines and the ones about
+the groupset's batteries, and none of it leaves the Karoo. WRITE_SECURE_SETTINGS switches Rain Lock and Battery Save and, on a Karoo 2, a
 hidden switch that makes it listen to the buttons at all. Without this one the pages, the map and
 the rest still work on a Karoo 3.
 
@@ -183,8 +207,8 @@ profiles:
 
 ## Status
 
-- **1.0 is new**: tried on a Karoo 3 with the bike on the stand, through restarts too, but not ridden
-  yet, and not tried on a Karoo 2.
+- **1.1 is new**: tried on a Karoo 3 with the bike on the stand, but not ridden yet, and not tried on
+  a Karoo 2.
 - **Smart Buttons**: ridden on a Karoo 2 since November 2026, as part of another add-on, and in use on
   a Karoo 3 since December.
 - **Virtual gears**: one full workout ridden with 0.8, nothing dropped. The finer gears since then have
@@ -199,6 +223,9 @@ say how it went.
   profile. The Karoo logs that radio message, and a few milliseconds later its own
   `ButtonPressReceived(…)`. The add-on goes by the first: after a pause the Karoo's report is missing
   or comes with up to four older presses in front of the new one.
+- **Gear and batteries** (`Bike.kt`): the gear is the one the Karoo's own sensor knows, asked for only
+  while it shows. The batteries come from the groupset's radio messages, read along with the presses.
+- **New versions** (`Updates.kt`): reads the small file on GitHub that the Karoo's Update button reads too.
 - **Rain Lock and Battery Save** (`Hold.kt`): a Karoo 3 lets an add-on write these settings but not
   read them, so it works out from the answers what they are.
 - **Levers** (`ZwiftKeys.kt`, `Links.kt`): the rear derailleur (Bluetooth name `R_DER_…`) speaks the

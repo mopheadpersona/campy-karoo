@@ -14,6 +14,8 @@ import io.hammerhead.karooext.models.ActiveRidePage
 import io.hammerhead.karooext.models.ActiveRideProfile
 import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.InRideAlert
+import io.hammerhead.karooext.models.LaunchPinDrop
+import io.hammerhead.karooext.models.OnLocationChanged
 import io.hammerhead.karooext.models.OnStreamState
 import io.hammerhead.karooext.models.PlayBeepPattern
 import io.hammerhead.karooext.models.ReleaseBluetooth
@@ -21,15 +23,19 @@ import io.hammerhead.karooext.models.RequestBluetooth
 import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.SavedDevices
 import io.hammerhead.karooext.models.StreamState
+import io.hammerhead.karooext.models.Symbol
 import io.hammerhead.karooext.models.UserProfile
 import timber.log.Timber
 import java.io.File
 
 /**
- * The Karoo starts this service because the manifest marks it as a Karoo extension. Two jobs:
+ * The Karoo starts this service because the manifest marks it as a Karoo extension. Three jobs:
  *
  * Smart Buttons, always ([SmartButtons]): each press of the groupset's two Smart Buttons (click,
  * double, long) does what the rider chose on the add-on's screen.
+ *
+ * The groupset's gear and batteries (Bike.kt), for a page of that screen and a field of the ride
+ * page: the batteries are heard along with the presses, the gear is only asked for while it shows.
  *
  * Virtual gears, only while an Indoor profile is chosen (and the add-on is switched on) does it do anything:
  *  1. it connects to the trainer over Bluetooth FTMS and steers it: ERG for the workout's blocks,
@@ -47,6 +53,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     private lateinit var levers: LeversLink
     private lateinit var watch: LeversWatch
     private lateinit var buttons: SmartButtons
+    private lateinit var updates: Updates
     private var gears = Gears()
     private var ticks = 0
 
@@ -57,9 +64,13 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     private var rideOn = false
     private var recordingSince = -SCREEN_UP_MS
     private var bluetoothAsked = false
-    private val screenStreams = mutableListOf<String>()
+    private val groupsetStreams = mutableListOf<String>()
     private var gearStream: StreamState = StreamState.Idle
+    private var ringStream: StreamState = StreamState.Idle
+    private var chargesSavedAt = 0L
     private var paired: Boolean? = null
+    /** Asking the Karoo where it is, for a pin. */
+    private var whereForPin: String? = null
     private var goingOff = false
 
     /**
@@ -121,6 +132,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         if (Timber.treeCount == 0) Timber.plant(Timber.DebugTree())
         prefs = Prefs(this)
         Live.active = false                                  // the process may outlive an older service
+        Live.remember(prefs)
         gears = Gears(prefs.gearStep)
         rideLog = RideLog(File(getExternalFilesDir(null), "log"))
         trainer = TrainerLink(this, handler) { prefs.trainerName }
@@ -143,7 +155,8 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         Live.actions = this
 
         karoo = KarooSystemService(this)
-        buttons = SmartButtons(this, handler, prefs, { e -> karoo.dispatch(e) }, { by -> shift(by) })
+        buttons = SmartButtons(this, handler, prefs, { e -> karoo.dispatch(e) }, { by -> shift(by) }, { dropPin() }, { c -> heard(c.sensor, c.part, c.charge) })
+        updates = Updates(karoo, handler, prefs, Version.installed(this))
         handler.post { buttons.watchToggles() }
         karoo.connect { connected -> handler.post { Live.say("Karoo connected=$connected"); evaluate() } }
         karoo.addConsumer<ActiveRideProfile> { e ->
@@ -163,6 +176,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
                 val was = recording
                 recording = s is RideState.Recording
                 rideOn = s !is RideState.Idle
+                buttons.ride = s
                 Live.ride = when (s) { is RideState.Recording -> "recording"; is RideState.Paused -> "paused"; else -> "not started" }
                 if (s is RideState.Idle) { elapsed = 0.0; lastStep = -1; warned = -1 }
                 // A desk test left on by mistake would take the levers near a trainer that has power.
@@ -173,7 +187,7 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
                 }
             }
         }
-        karoo.addConsumer<ActiveRidePage> { handler.post { buttons.pageShown() } }
+        karoo.addConsumer<ActiveRidePage> { Live.pageShownAt = SystemClock.elapsedRealtime(); handler.post { buttons.pageShown() } }
         registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN))
         karoo.addConsumer<UserProfile> { u ->
             handler.post {
@@ -222,6 +236,25 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
     }
 
     /**
+     * Opens the Karoo's own pin screen for the spot the rider is at: there it can be saved or
+     * navigated to. The Karoo is only asked where that is for as long as it takes to answer.
+     */
+    private fun dropPin() {
+        if (whereForPin != null) return
+        whereForPin = karoo.addConsumer<OnLocationChanged> { e ->
+            handler.post { if (stopAskingWhere()) karoo.dispatch(LaunchPinDrop(Symbol.POI("pin-${System.currentTimeMillis()}", e.lat, e.lng))) }
+        }
+        handler.postDelayed({ if (stopAskingWhere()) { Live.say("No pin: the Karoo doesn't know where it is yet"); beep(listOf(330 to 180)) } }, WHERE_MS)
+    }
+
+    /** Whether it was still being asked. */
+    private fun stopAskingWhere(): Boolean {
+        karoo.removeConsumer(whereForPin ?: return false)
+        whereForPin = null
+        return true
+    }
+
+    /**
      * A press from the groupset in its indoor mode: the shift levers change gear; the Smart
      * Buttons (which then reach the Karoo only this way, one kind of press each) do what a
      * click of that button does outdoors.
@@ -252,6 +285,17 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
             evaluate()
             buttons.evaluate()
         }
+    }
+
+    /** The groupset said how full one of its batteries is. Written down when that is news, else now and then. */
+    private fun heard(sensor: String, part: Part, charge: Charge) {
+        val before = Live.charges
+        Live.charges = before.with(sensor, part, charge)
+        val now = SystemClock.elapsedRealtime()
+        if (before.sensor == sensor && before.of[part]?.level == charge.level && chargesSavedAt != 0L && now - chargesSavedAt < SAVE_MS) return
+        if (before.of[part]?.level != charge.level) Live.say("${part.label}'s battery: ${charge.level.short}")
+        chargesSavedAt = now
+        prefs.charges = Live.charges
     }
 
     private fun profileFits() = profileIndoor && profileName.contains(prefs.profileHas.trim(), ignoreCase = true)
@@ -323,31 +367,42 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         handler.postDelayed({ karoo.dispatch(InRideAlert(id, R.drawable.ic_campy, title, detail, showMs, R.color.alert_bg, R.color.alert_text)) }, wait)
     }
 
-    /** What the Karoo knows about the groupset, for our own screen, asked only while that is open. */
-    private fun listenForScreen() {
-        if (Live.screenOpen && screenStreams.isEmpty()) {
-            screenStreams += karoo.addConsumer<OnStreamState>(OnStreamState.StartStreaming(DataType.Type.SHIFTING_REAR_GEAR)) { e ->
-                handler.post { gearStream = e.state; showGroupset() }
-            }
-            screenStreams += karoo.addConsumer<SavedDevices> { e ->
+    /** What the Karoo knows about the groupset, asked only while our screen is open or the real gear is on the page. */
+    private fun listenToGroupset() {
+        val wanted = Live.screenOpen || Live.gearFields.get() > 0
+        if (wanted && groupsetStreams.isEmpty()) {
+            listen(DataType.Type.SHIFTING_REAR_GEAR) { gearStream = it; showGroupset() }
+            listen(DataType.Type.SHIFTING_FRONT_GEAR) { ringStream = it; showGroupset() }
+            groupsetStreams += karoo.addConsumer<SavedDevices> { e ->
                 handler.post { paired = e.devices.any { d -> d.enabled && d.supportedDataTypes.any { it.startsWith("TYPE_SHIFTING") } }; showGroupset() }
             }
-            screenStreams += karoo.addConsumer<OnStreamState>(OnStreamState.StartStreaming(DataType.Type.SHIFTING_BATTERY)) { e ->
-                val values = (e.state as? StreamState.Streaming)?.dataPoint?.values
-                Battery.of(values?.get(DataType.Field.SHIFTING_BATTERY_STATUS_REAR_DERAILLEUR))?.let { Live.derailleurBattery = it }
+            // The groupset's own messages tell of all four parts, but only with READ_LOGS.
+            listen(DataType.Type.SHIFTING_BATTERY) { state ->
+                val values = (state as? StreamState.Streaming)?.dataPoint?.values
+                if (values != null && !Live.hearing.ok) {
+                    val now = System.currentTimeMillis()
+                    Battery.of(values[DataType.Field.SHIFTING_BATTERY_STATUS_REAR_DERAILLEUR])?.let { heard(Live.charges.sensor, Part.REAR, Charge(it, now)) }
+                    Battery.of(values[DataType.Field.SHIFTING_BATTERY_STATUS_FRONT_DERAILLEUR])?.let { heard(Live.charges.sensor, Part.FRONT, Charge(it, now)) }
+                }
             }
-        } else if (!Live.screenOpen && screenStreams.isNotEmpty()) {
-            screenStreams.forEach { karoo.removeConsumer(it) }
-            screenStreams.clear()
+        } else if (!wanted && groupsetStreams.isNotEmpty()) {
+            groupsetStreams.forEach { karoo.removeConsumer(it) }
+            groupsetStreams.clear()
             gearStream = StreamState.Idle
+            ringStream = StreamState.Idle
             showGroupset()
         }
+    }
+
+    private fun listen(type: String, then: (StreamState) -> Unit) {
+        groupsetStreams += karoo.addConsumer<OnStreamState>(OnStreamState.StartStreaming(type)) { e -> handler.post { then(e.state) } }
     }
 
     private fun showGroupset() {
         val now = Groupset.of(gearStream, paired)
         if (now != Live.groupset) Timber.i("%s: groupset %s", TAG, now)
         Live.groupset = now
+        Live.realGear = RealGear.of(gearStream, ringStream)
     }
 
     private val ticker = object : Runnable {
@@ -361,8 +416,11 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
         val now = SystemClock.elapsedRealtime()
         val dt = if (lastTick == 0L) 0.0 else (now - lastTick) / 1000.0
         lastTick = now
-        if (ticks++ % 40 == 0) buttons.evaluate()        // every 10 s: a grant or another reader may have changed
-        listenForScreen()
+        if (ticks++ % 40 == 0) {                         // every 10 s
+            buttons.evaluate()                           // a grant or another reader may have changed
+            updates.check(riding = rideOn || Live.active)
+        }
+        listenToGroupset()
         if (ticks % 4 == 0) { trainer.check(); levers.check() }
         evaluate()
         stayAwake(levers.state != GattLink.State.OFF)
@@ -480,6 +538,12 @@ class CampyExtension : KarooExtension("campy", BuildConfig.VERSION_NAME), Live.A
 
 /** From the start of a recording until the Ride screen can show something: 3 s on the Karoo 3. */
 private const val SCREEN_UP_MS = 4_000L
+
+/** The groupset's batteries are written down this often if nothing changes. */
+private const val SAVE_MS = 600_000L
+
+/** How long to wait for the Karoo to say where it is. */
+private const val WHERE_MS = 3_000L
 
 /** How long the Karoo stays awake for the levers if nobody asks again; asked every 10 s. */
 private const val AWAKE_MS = 30_000L

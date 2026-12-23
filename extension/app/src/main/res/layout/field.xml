@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The graphical field is one picture that fills its cell: GearArt draws it. -->
+<!-- The graphical field is one picture that fills its cell: PictureField in Fields.kt has it drawn. -->
 <ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/field_image"
     android:layout_width="match_parent"

@@ -3,6 +3,8 @@
     <string name="app_name">Campy Karoo</string>
     <string name="extension_name">Campy Karoo</string>
 
+    <string name="f_realgear">Real gear</string>
+    <string name="f_realgear_d">The gear the chain is in, with the cassette, and the rear derailleur\'s battery</string>
     <string name="f_gearbar">Virtual gear, big</string>
     <string name="f_gearbar_d">The virtual gear with a bar for each gear, and ERG or FREE, in Indoor profiles</string>
     <string name="f_gear">Virtual gear</string>

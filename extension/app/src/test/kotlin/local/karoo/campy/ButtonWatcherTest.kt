@@ -1,8 +1,13 @@
 package local.karoo.campy
 
+import io.hammerhead.karooext.models.PauseRide
+import io.hammerhead.karooext.models.PerformHardwareAction
+import io.hammerhead.karooext.models.ResumeRide
+import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.StreamState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,6 +90,41 @@ class SlotsTest {
         assertEquals(Action.entries.size, Action.entries.map { it.id }.toSet().size)
     }
 
+    /** Every action does something: the Karoo by itself, or one of the few we see to. */
+    @Test
+    fun everyActionIsSeenTo() {
+        val ours = setOf(Action.PIN, Action.RAIN_LOCK, Action.BATTERY_SAVE, Action.GEAR_UP, Action.GEAR_DOWN, Action.NONE)
+        assertEquals(ours, Action.entries.filter { it.effect(RideState.Recording) == null }.toSet())
+        assertEquals("each its own icon", Action.entries.size, Action.entries.map(Icons::of).toSet().size)
+        assertEquals("groups in one piece", Action.entries.map { it.group }.toSet().size, 1 + Action.entries.zipWithNext().count { (a, b) -> a.group != b.group })
+    }
+
+    @Test
+    fun theFourKeysOfTheKaroo() {
+        fun key(a: Action) = a.effect(RideState.Idle)
+        assertEquals(PerformHardwareAction.TopLeftPress, key(Action.PAGE_BACK))
+        assertEquals(PerformHardwareAction.TopRightPress, key(Action.PAGE_NEXT))
+        assertEquals(PerformHardwareAction.BottomLeftPress, key(Action.KEY_BACK))
+        assertEquals(PerformHardwareAction.BottomRightPress, key(Action.KEY_SELECT))
+        assertEquals(PerformHardwareAction.DrawerActionComboPress, key(Action.DRAWER))
+    }
+
+    @Test
+    fun pauseGoesOnAgainAndMakesAutoPauseARealOne() {
+        assertEquals(PauseRide, Action.PAUSE.effect(RideState.Recording))
+        assertEquals(ResumeRide, Action.PAUSE.effect(RideState.Paused(auto = false)))
+        assertEquals(PauseRide, Action.PAUSE.effect(RideState.Paused(auto = true)))
+        assertNull(Action.PAUSE.effect(RideState.Idle))
+    }
+
+    /** Short enough to ring again at the next press, and it ends with a tone, not with silence. */
+    @Test
+    fun theBellIsShort() {
+        assertTrue(Action.RING.tones.sumOf { it.durationMs } in 400..800)
+        assertNotNull(Action.RING.tones.last().frequency)
+        assertTrue(Action.BELL.worksInTheDark)
+    }
+
     /** Every action id the Karoo may send back as a bonus action is one we know. */
     @Test
     fun bonusActionsInTheManifestAreActions() {
@@ -95,12 +135,13 @@ class SlotsTest {
     }
 
     @Test
-    fun `the derailleur's battery in words, by the Karoo's own order`() {
+    fun `a battery's five levels are the Karoo's own, in its order`() {
         assertEquals(io.hammerhead.karooext.models.BatteryStatus.entries.map { it.name }.dropLast(1), Battery.entries.map { it.name })
         assertEquals(Battery.NEW, Battery.of(0.0))
         assertEquals(Battery.CRITICAL, Battery.of(4.0))
-        assertEquals(null, Battery.of(5.0))                  // "invalid"
-        assertEquals(null, Battery.of(null))
+        assertNull(Battery.of(5.0))                 // INVALID
+        assertNull(Battery.of(null))
+        assertEquals(listOf(5, 4, 3, 2, 1), Battery.entries.map { it.bars })
         assertEquals(listOf(Battery.LOW, Battery.CRITICAL), Battery.entries.filter { it.low })
     }
 
@@ -141,7 +182,11 @@ class SlotsTest {
         assertTrue(filter.containsMatchIn("Rx [11][4E][03][02][01][03][00][00][00][00][00][C0][39][30][22][05][20][BD][B0]"))
         assertTrue(filter.containsMatchIn("Rx [A4][11][4E][01][02][07][14][03][00][00][00][00][C0][39][30][22][05][20][BE][B0][92][B3]"))
         assertTrue(filter.containsMatchIn("Event received: ButtonPressReceived(12345-34-5, AntButtonPress(button=ANT_3, shiftingPressType=LONG, functionSetName=null))"))
+        assertTrue(filter.containsMatchIn("Rx [11][4E][03][52][FF][23][00][00][00][4C][18][C0][39][30][22][05][20][B8][B0]"))
+        assertTrue(filter.containsMatchIn("Rx [A4][11][4E][01][52][FF][23][00][00][00][4C][18][C0][39][30][22][05][20][BE][B0][92][B3]"))
+        // The gear comes four times a second: it stays out.
         assertFalse(filter.containsMatchIn("Rx [11][4E][03][01][08][01][E3][4D][00][00][00][C0][39][30][22][05][20][B8][B0]"))
+        assertFalse(filter.containsMatchIn("Rx [11][4E][01][52][FF][23][00][00][00][4C][18][C0][11][22][78][05][20][B8][B0]"))   // a heart rate belt's battery
         assertFalse(filter.containsMatchIn("Rx [11][4E][01][02][07][03][03][00][00][00][60][C0][11][22][78][05][20][B8][B0]"))
     }
 }

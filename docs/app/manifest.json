@@ -2,13 +2,14 @@
   "label": "Campy Karoo",
   "packageName": "local.karoo.campy",
   "latestApkUrl": "https://github.com/mopheadpersona/campy-karoo/releases/latest/download/campy-karoo.apk",
-  "latestVersion": "1.0",
-  "latestVersionCode": 10,
+  "latestVersion": "1.1",
+  "latestVersionCode": 11,
   "developer": "mopheadpersona",
-  "description": "Makes the Smart Buttons of Campagnolo 13-speed wireless groupsets work on the Karoo: change pages, zoom the map, Rain Lock and Battery Save from the levers, each press your choice. Needs two permissions, given once over USB by its install page, in Chrome or Edge on a computer: mopheadpersona.github.io/campy-karoo. Extra, experimental and off by default: virtual gears on a smart trainer with the shift levers. Not affiliated with Campagnolo or Hammerhead.",
-  "releaseNotes": "New screen: a drawing of the handlebar shows what each press does, tap a field to change it. The first press after a pause is no longer lost. Rain Lock and Battery Save react to the first press. New actions: Show map, Screen off. Virtual gears: finer steps (12 x 12 %), and the derailleur may sleep when nobody pedals. Updates now show up on the Karoo.",
+  "description": "Makes the Smart Buttons of Campagnolo 13-speed wireless groupsets work on the Karoo: change pages, zoom the map, Rain Lock, Battery Save, a bell and more from the levers, each press your choice. Shows your gear and how full the groupset's batteries are. Needs two permissions, given once over USB by its install page, in Chrome or Edge on a computer: mopheadpersona.github.io/campy-karoo. Extra, experimental and off by default: virtual gears on a smart trainer with the shift levers. Not affiliated with Campagnolo or Hammerhead.",
+  "releaseNotes": "New page Bike and field Real gear: the gear you are in, and how full each battery of the groupset is. New for the buttons: pause, bell, drop pin, drawer, and the Karoo's two lower keys. From now on the add-on tells you in the Control Center when there is a new version. On the page Bike, tap the gear once to choose your cassette and chainrings.",
   "screenshotUrls": [
     "https://raw.githubusercontent.com/mopheadpersona/campy-karoo/main/docs/smart-buttons.png",
+    "https://raw.githubusercontent.com/mopheadpersona/campy-karoo/main/docs/bike.png",
     "https://raw.githubusercontent.com/mopheadpersona/campy-karoo/main/docs/levers-and-gears.png"
   ],
   "tags": [

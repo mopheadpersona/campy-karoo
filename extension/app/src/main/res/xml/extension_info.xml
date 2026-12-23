@@ -3,7 +3,9 @@
     displayName="@string/extension_name"
     icon="@drawable/ic_app"
     id="campy">
-    <!-- The gear as a picture: number, bars, what the trainer does (GearField). -->
+    <!-- The gear the chain is in, the cassette and the rear derailleur with its battery (BikeArt.field). -->
+    <DataType typeId="realgear" displayName="@string/f_realgear" description="@string/f_realgear_d" graphical="true" icon="@drawable/ic_campy" />
+    <!-- The virtual gear as a picture: number, bars, what the trainer does (GearArt). -->
     <DataType typeId="gearbar" displayName="@string/f_gearbar" description="@string/f_gearbar_d" graphical="true" icon="@drawable/ic_campy" />
     <!-- Number fields, drawn by the Karoo like its own (Fields.kt). -->
     <DataType typeId="gear" displayName="@string/f_gear" description="@string/f_gear_d" graphical="false" icon="@drawable/ic_campy" />

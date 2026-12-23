@@ -81,40 +81,55 @@ class NumberField(
 }
 
 /**
- * The gear as a picture ([GearArt]): number, bars and what the trainer is doing. The Karoo takes a
- * picture a second at most, so one is only sent when something changed: then the first press
- * after a pause shows at once, and quick presses show within the second.
+ * A field that is a picture. The Karoo takes a picture a second at most, so one is only sent when
+ * something changed: then the first press after a pause shows at once, and quick presses show
+ * within the second. [face]: what to show, or a sample for the Karoo's field picker. [shown]: the
+ * field came onto the page, or left it.
  */
-class GearField(extension: String) : DataTypeImpl(extension, "gearbar") {
+class PictureField<F>(
+    extension: String,
+    typeId: String,
+    private val face: (sample: Boolean) -> F,
+    private val draw: (Canvas, Int, Int, F, Boolean) -> Unit,
+    private val shown: (Boolean) -> Unit = {},
+) : DataTypeImpl(extension, typeId) {
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         val main = Handler(Looper.getMainLooper())
         val w = config.viewSize.first.takeIf { it > 0 } ?: 240
         val h = config.viewSize.second.takeIf { it > 0 } ?: 125
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        var shown: Pair<GearFace, Boolean>? = null
+        var last: Pair<F, Boolean>? = null
         var sentAt = 0L
+        var fresh = false
         emitter.onNext(UpdateGraphicConfig(showHeader = false))
-        Timber.i("%s: gear field shown, %d x %d%s", TAG, w, h, if (config.preview) " (preview)" else "")
+        Timber.i("%s: field %s shown, %d x %d%s", TAG, typeId, w, h, if (config.preview) " (preview)" else "")
+        if (!config.preview) shown(true)
         val tick = object : Runnable {
             override fun run() {
                 val now = SystemClock.elapsedRealtime()
-                val face = (if (config.preview) GearFace.SAMPLE else GearFace.now()) to GearArt.night(context)
-                // Sent again every 10 s even unchanged, in case a picture was not taken.
-                if (now - sentAt >= PICTURE_MS && (face != shown || now - sentAt > 10_000)) {
+                val next = face(config.preview) to GearArt.night(context)
+                // The Karoo doesn't take every picture, above all not while it is still opening the page: so one
+                // is sent again when a page has come up, soon after it was new, and every 10 s.
+                val news = next != last || Live.pageShownAt > sentAt
+                if (now - sentAt >= PICTURE_MS && (news || now - sentAt > if (fresh) 2_000 else 10_000)) {
                     try {
-                        GearArt.draw(Canvas(bitmap), w, h, face.first, face.second)
+                        draw(Canvas(bitmap), w, h, next.first, next.second)
                         emitter.updateView(RemoteViews(context.packageName, R.layout.field).apply { setImageViewBitmap(R.id.field_image, bitmap) })
-                        shown = face
+                        last = next
                     } catch (e: Exception) {
-                        Timber.w(e, "%s: gear field could not be drawn", TAG)
+                        Timber.w(e, "%s: field %s could not be drawn", TAG, typeId)
                     }
                     sentAt = now
+                    fresh = news
                 }
                 main.postDelayed(this, 100)
             }
         }
         main.post(tick)
-        emitter.setCancellable { main.removeCallbacks(tick) }
+        emitter.setCancellable {
+            main.removeCallbacks(tick)
+            if (!config.preview) shown(false)
+        }
     }
 
     private companion object {
@@ -125,7 +140,8 @@ class GearField(extension: String) : DataTypeImpl(extension, "gearbar") {
 
 object Fields {
     fun all(extension: String): List<DataTypeImpl> = listOf(
-        GearField(extension),
+        PictureField(extension, "realgear", { sample -> if (sample) BikeFace.SAMPLE else BikeFace.now() }, BikeArt::field) { on -> if (on) Live.gearFields.incrementAndGet() else Live.gearFields.decrementAndGet() },
+        PictureField(extension, "gearbar", { sample -> if (sample) GearFace.SAMPLE else GearFace.now() }, GearArt::draw),
         NumberField(extension, "gear") { Live.gear.toDouble().takeIf { it > 0 } },
         NumberField(extension, "target", empty = "Free") { Live.targetW?.toDouble() },
         // The Karoo keeps times in milliseconds.

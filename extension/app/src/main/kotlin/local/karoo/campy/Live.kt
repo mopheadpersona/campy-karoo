@@ -6,6 +6,7 @@ import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 const val TAG = "Campy"
 
@@ -58,14 +59,33 @@ object Live {
     @Volatile var maySwitch = false
     /** The add-on's own screen is in front: a press lights up there instead of doing something. */
     @Volatile var screenOpen = false
-    /** What the Karoo says about the groupset; only asked while the screen is open. */
+    /** What the Karoo says about the groupset; only asked while the screen is open or [gearFields] are shown. */
     @Volatile var groupset = Groupset.UNKNOWN
-    /** The rear derailleur's battery, the last the Karoo heard of it. */
-    @Volatile var derailleurBattery: Battery? = null
+    /** The gear the chain is in, while the Karoo hears the groupset. */
+    @Volatile var realGear: RealGear? = null
+    /** The groupset's batteries, the last that was heard of each. */
+    @Volatile var charges = Charges()
+    /** How many fields on the page being shown want the real gear. */
+    val gearFields = AtomicInteger()
+    /** When the Ride screen last came to another page, on Android's clock since the start. */
+    @Volatile var pageShownAt = 0L
+    /** The cassette and the chainrings chosen on the screen. */
+    @Volatile var cassette = ""
+    @Volatile var rings = ""
+
+    /** What was kept about the bike; the screen may be open before the service runs. */
+    fun remember(p: Prefs) {
+        cassette = p.cassette
+        rings = p.rings
+        if (charges.of.isEmpty()) charges = p.charges
+    }
     /** The last press heard, and what it is set to. */
     @Volatile var lastPress: PressSeen? = null
     /** The last shift lever pressed in the indoor mode. */
     @Volatile var lastLever: LeverSeen? = null
+
+    /** A newer version of the add-on, once GitHub has told of one ([Updates]). */
+    @Volatile var newVersion: Version? = null
 
     data class PressSeen(val slot: Slots.Slot, val action: Action, val atUp: Long, val at: String)
     data class LeverSeen(val slot: Levers.Slot, val atUp: Long)
@@ -138,6 +158,36 @@ class Prefs(context: Context) {
         get() = p.getString("profileHas", "") ?: ""
         set(v) = p.edit().putString("profileHas", v).apply()
 
+    /** The cassette and the chainrings on the bike ([Gearing]), "10-29" and "52/36"; empty until chosen. */
+    var cassette: String
+        get() = p.getString("cassette", "") ?: ""
+        set(v) = p.edit().putString("cassette", v).apply()
+
+    var rings: String
+        get() = p.getString("rings", "") ?: ""
+        set(v) = p.edit().putString("rings", v).apply()
+
+    /** Look for a new version of the add-on once a day ([Updates]). */
+    var updates: Boolean
+        get() = p.getBoolean("updates", true)
+        set(v) = p.edit().putBoolean("updates", v).apply()
+
+    /** When GitHub last answered, by the clock. */
+    var updatesAskedAt: Long
+        get() = p.getLong("updatesAskedAt", 0L)
+        set(v) = p.edit().putLong("updatesAskedAt", v).apply()
+
+    /** The last version the rider was told about. */
+    var updatesTold: Int
+        get() = p.getInt("updatesTold", 0)
+        set(v) = p.edit().putInt("updatesTold", v).apply()
+
+    /** The groupset's batteries as last heard, kept for when it is asleep. */
+    var charges: Charges
+        get() = Charges.load(p.getString("charges", "") ?: "")
+        set(v) = p.edit().putString("charges", v.save()).apply()
+
+    /** For the virtual gears: the ring the chain is on while indoors. */
     var chainring: Int
         get() = p.getInt("chainring", 48)
         set(v) = p.edit().putInt("chainring", v).apply()
